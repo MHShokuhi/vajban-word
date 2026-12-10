@@ -1,0 +1,118 @@
+# واج‌بان برای مایکروسافت ورد
+
+A native Word add-in that embeds the offline vajban Persian proofreading engine
+and UI in a task pane, with a bridge that reads text from and writes corrections
+back into the document. `vajban-src/` is a snapshot of
+[NavidBerahmand/vajban](https://github.com/NavidBerahmand/vajban); `vajban-word/` is
+the Word add-in around it, by [Mohammad H. (Elwë)](https://github.com/MHShokuhi).
+
+## Install
+
+Requirements: Word 2016/2019/2021/365 on Windows, .NET Framework 4.8, WebView2
+runtime (present with current Office/Edge).
+
+Download this repository (Code → Download ZIP) or the release package, then:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File vajban-word\install.ps1
+```
+
+Start Word - a «واج‌بان» tab appears in the ribbon. No admin rights are needed:
+files go to `%LOCALAPPDATA%\vajban`, registration is per user. To remove:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File vajban-word\uninstall.ps1
+```
+
+The installable zip also lives at `vajban-word/release/vajban-word.zip`; `install.ps1`
+uses it when there is no local build.
+
+## Use
+
+- **فعال** - enable/disable the add-in (ribbon or pane switch).
+- **پنل واج‌بان** - open the editor pane; **بررسی انتخاب / بررسی سند** pull the
+  selection or the main document text into it (headers, footers, footnotes and
+  text boxes are not supported).
+- Fix the text in the pane (per-suggestion accept, «درست‌کن», all web features),
+  then **اعمال در ورد** or «به ورد بده» in the pane. Write-back is diff-based:
+  only changed words are replaced, formatting outside them is untouched.
+- **Alt+↓ / Alt+↑** - next/previous issue (pane focused), or the floating
+  «قبلی/بعدی» pill.
+- **⚙** - tracked-changes mode, version, and a check for a newer GitHub release.
+- **Ctrl+Z** in Word reverts a whole write-back (one custom undo record).
+
+If the document changes after the text was pulled, applying refuses instead of
+overwriting unseen edits.
+
+## How this repository is maintained
+
+- `vajban-src/` is the upstream source **without its git history**;
+  `vajban-src/UPSTREAM.txt` records the exact upstream commit and date.
+- A daily GitHub Action ([`sync-upstream.yml`](.github/workflows/sync-upstream.yml))
+  checks `NavidBerahmand/vajban` and, when it changed, replaces `vajban-src/` and
+  opens a pull request for review.
+- Merging that PR runs [`build.yml`](.github/workflows/build.yml): it builds the
+  UI and the add-in, runs the tests, packages `vajban-word/release/vajban-word.zip`
+  and commits it back with `[skip ci]`, so every download is ready for
+  `install.ps1`.
+- Locally, the same sync is `.\scripts\sync-upstream.ps1` (then
+  `.\vajban-word\build.ps1 -Test`).
+- **Releases are manual**: the add-in has its own version in `vajban-word/VERSION`
+  (starting at 1.0.0, separate from the upstream engine version). Bump it, push,
+  then run the [Release workflow](.github/workflows/release.yml) from the Actions
+  tab: it builds, tests, packages and publishes `v<version>` with the
+  installable zip attached.
+  The release notes include the zip's SHA-256/SHA-1/MD5 and, when the
+  `VT_API_KEY` repository secret is set, a VirusTotal scan result with a link to
+  the report. Without the secret only the checksums are shown.
+- Dependency noise is kept down by `.github/dependabot.yml`: GitHub Actions
+  updates are grouped into at most one pull request per week.
+
+Repository settings the workflows need: Actions allowed to create pull requests
+(Settings → Actions → General → *Allow GitHub Actions to create and approve pull
+requests*), and either no branch protection on `main` or protection that lets the
+bot push the release commit.
+
+## Development
+
+```powershell
+.\vajban-word\build.ps1 -Test     # web UI from vajban-src + C# add-in + tests
+.\vajban-word\install.ps1        # register for the current user
+```
+
+Building needs Node.js/npm (the web UI), the .NET Framework compiler that ships
+with Windows, and the Office PIAs - from the GAC when Office is installed, or
+from NuGet via `.\scripts\get-pias.ps1` (CI does this); the small Extensibility PIA is vendored in `vajban-word\pia`. The WebView2 SDK is
+downloaded once into `vajban-word\lib`.
+
+Tests:
+
+- `build.ps1 -Test` - diff engine, the Word bridge protocol, the release version comparison and the WebView origin rules.
+- `npm test -w packages/web` in `vajban-src` - the upstream page suite.
+- `vajban-word\tests\WordRoundTripTest.cs` - live Word round trip (needs Word).
+- `VAJBAN_SMOKE=1` Word run - end-to-end pane + bridge smoke test, logged to
+  `%APPDATA%\vajban\vajban.log`.
+
+Details for the add-in itself: [`vajban-word/README.md`](vajban-word/README.md).
+
+## Layout
+
+```
+.github/workflows/   sync-upstream.yml (daily PR), build.yml (build, test, package), release.yml (manual release)
+.github/dependabot.yml  grouped weekly GitHub Actions updates
+vajban-src/          upstream vajban snapshot (no .git) + UPSTREAM.txt
+vajban-word/         Word add-in: C# sources, bridge, build/install/package scripts
+scripts/             sync-upstream.ps1, get-pias.ps1, scan-virustotal.ps1
+```
+
+## License
+
+The vajban engine, rules and data in `vajban-src/` keep their
+[PolyForm Noncommercial 1.0.0](LICENSE) license (commercial use needs a license
+from the author). The Word add-in in `vajban-word/` is MIT licensed; see
+[`vajban-word/LICENSE`](vajban-word/LICENSE). [`NOTICE`](NOTICE) records who owns
+what. The Academy data and Wikipedia-derived models keep their own
+non-commercial / CC BY-SA terms - see the upstream README and
+`vajban-src/packages/textlint-rule-preset-farhangestan/THIRD_PARTY_NOTICES.md`.
+The licensed Kahroba font is not part of this repository (the page falls back to
+the bundled Vazirmatn), and it is excluded from the release package.

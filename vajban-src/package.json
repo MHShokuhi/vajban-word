@@ -1,0 +1,14 @@
+{
+  "name": "vajban",
+  "private": true,
+  "description": "واج‌بان، نگهبان سخن: ابزار بررسی و اصلاح متن فارسی بر پایهٔ دستور خطّ فرهنگستان",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "test": "npm test --workspaces --if-present",
+    "test:pack": "node scripts/pack-smoke.mjs"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

@@ -1,0 +1,44 @@
+{
+  "name": "textlint-rule-preset-virayesh",
+  "version": "0.1.0",
+  "description": "ویرایش زبانی فارسی برای textlint: فعل زائد، جمع عربی، ترجمه‌زدگی، حشو، تکرار و جملهٔ بلند؛ همه پیشنهادند",
+  "main": "lib/index.js",
+  "files": [
+    "lib",
+    "src"
+  ],
+  "scripts": {
+    "build": "textlint-scripts build",
+    "test": "tsc -p . && mocha --require ./test/register.cjs --timeout 10000 \"test/**/*-test.ts\"",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "textlint",
+    "textlintrule",
+    "persian",
+    "farsi",
+    "preset",
+    "style"
+  ],
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "dependencies": {
+    "textlint-rule-preset-farhangestan": "^0.1.0"
+  },
+  "devDependencies": {
+    "@babel/register": "^7.29.13",
+    "@textlint/kernel": "^16.1.3",
+    "@textlint/textlint-plugin-text": "^16.1.3",
+    "@textlint/types": "^16.1.3",
+    "@types/mocha": "^10.0.10",
+    "@types/node": "^26.6.7",
+    "mocha": "^11.8.0",
+    "textlint": "^16.1.3",
+    "textlint-scripts": "^16.1.3",
+    "textlint-tester": "^16.1.3",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "textlint": ">=14.0.0"
+  },
+  "author": "Navid Berahmand <Berahmand@gmail.com> (https://berahmand.com)"
+}

@@ -1,0 +1,81 @@
+name: Build
+
+# On every pull request and push: build the UI and the add-in, run the tests.
+# On main: also package the installable zip and commit it, so a download of the
+# repository is ready for install.ps1.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "vajban-src/**"
+      - "vajban-word/**"
+      - "scripts/**"
+      - "LICENSE"
+      - "NOTICE"
+      - ".github/workflows/build.yml"
+  pull_request:
+    paths:
+      - "vajban-src/**"
+      - "vajban-word/**"
+      - "scripts/**"
+      - "LICENSE"
+      - "NOTICE"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: vajban-src/package-lock.json
+
+      - name: Office PIAs from NuGet
+        shell: pwsh
+        run: ./scripts/get-pias.ps1 -NoPause
+
+      - name: Build the web UI and the add-in, run the tests
+        shell: pwsh
+        run: ./vajban-word/build.ps1 -Test -NoPause
+
+      - name: Upstream web tests
+        shell: pwsh
+        working-directory: vajban-src
+        run: npm test -w packages/web
+
+      - name: Package the installable zip
+        shell: pwsh
+        run: ./vajban-word/package.ps1 -NoPause
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vajban-word
+          path: vajban-word/release/vajban-word.zip
+          if-no-files-found: error
+
+      - name: Commit the release package (main only)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vajban-word/release
+          if (git diff --cached --quiet) {
+            Write-Host 'release package unchanged'
+            exit 0
+          }
+          git commit -m "Update the installable release package [skip ci]"
+          git push

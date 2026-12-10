@@ -1,0 +1,86 @@
+name: Sync upstream
+
+# Once a day: if NavidBerahmand/vajban changed, replace vajban-src with the new
+# snapshot (no upstream git history) and open a pull request for review.
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Compare upstream with the snapshot
+        id: upstream
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/NavidBerahmand/vajban.git "$RUNNER_TEMP/upstream"
+          SHA="$(git -C "$RUNNER_TEMP/upstream" rev-parse HEAD)"
+          DATE="$(git -C "$RUNNER_TEMP/upstream" log -1 --format=%cI)"
+          OLD="$(sed -n 's/^commit=//p' vajban-src/UPSTREAM.txt 2>/dev/null | head -n1 || true)"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "date=$DATE" >> "$GITHUB_OUTPUT"
+          echo "old=$OLD" >> "$GITHUB_OUTPUT"
+          if [ "$SHA" = "$OLD" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream unchanged at $SHA"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Upstream moved from ${OLD:-nothing} to $SHA"
+          fi
+
+      - name: Replace vajban-src with the new snapshot
+        if: steps.upstream.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          rm -rf vajban-src
+          mkdir -p vajban-src
+          tar -C "$RUNNER_TEMP/upstream" --exclude=.git -cf - . | tar -C vajban-src -xf -
+          {
+            echo "repo=https://github.com/NavidBerahmand/vajban"
+            echo "commit=${{ steps.upstream.outputs.sha }}"
+            echo "date=${{ steps.upstream.outputs.date }}"
+          } > vajban-src/UPSTREAM.txt
+
+      - name: Open or refresh the pull request
+        if: steps.upstream.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SHA: ${{ steps.upstream.outputs.sha }}
+          OLD: ${{ steps.upstream.outputs.old }}
+          DATE: ${{ steps.upstream.outputs.date }}
+        run: |
+          set -euo pipefail
+          BRANCH=upstream-sync
+          TITLE="Sync vajban-src with upstream@${SHA:0:7}"
+          BODY="Upstream \`NavidBerahmand/vajban\` is at \`$SHA\` ($DATE).
+          This replaces \`vajban-src\` with that snapshot (no upstream git history).
+          Merge to rebuild, test and refresh the release package.
+          https://github.com/NavidBerahmand/vajban/compare/${OLD:-main}...$SHA"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add -A vajban-src
+          git commit -m "$TITLE"
+          git push -f -u origin "$BRANCH"
+
+          PR="$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')"
+          if [ -n "$PR" ]; then
+            gh pr edit "$PR" --title "$TITLE" --body "$BODY"
+            echo "updated PR #$PR"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

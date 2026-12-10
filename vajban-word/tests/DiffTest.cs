@@ -1,0 +1,71 @@
+using System;
+using System.Collections.Generic;
+using System.Text;
+using Vajban.WordAddin;
+
+static class DiffTest
+{
+    static int fails = 0;
+
+    static void Check(string a, string b)
+    {
+        List<DiffHunk> hunks = Diff.Compute(a, b);
+        string got = Diff.Apply(a, hunks);
+        if (got != b)
+        {
+            fails++;
+            Console.WriteLine("FAIL\n  a=" + Esc(a) + "\n  b=" + Esc(b) + "\n  got=" + Esc(got));
+        }
+    }
+
+    static string Esc(string s)
+    {
+        return s.Replace("\r", "\\r").Replace("\n", "\\n");
+    }
+
+    static void Main()
+    {
+        Check("", "");
+        Check("", "a");
+        Check("a", "");
+        Check("a", "a");
+        Check("a", "b");
+        Check("abc", "abd");
+        Check("سلام دنیا", "سلام دنیا!");
+        Check("یک دو سه", "یک  دو سه");     // whitespace change
+        Check("الف ب ب ج", "الف ب ج");      // deletion
+        Check("الف ج", "الف ب ب ج");        // insertion
+        Check("مي‌خواهم بروم", "می‌خواهم بروم");
+
+        var rnd = new Random(1234);
+        string alphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی 0123.\n";
+        for (int t = 0; t < 3000; t++)
+        {
+            int la = rnd.Next(0, 60), lb = rnd.Next(0, 60);
+            var a = new StringBuilder(); var b = new StringBuilder();
+            for (int i = 0; i < la; i++) a.Append(alphabet[rnd.Next(alphabet.Length)]);
+            for (int i = 0; i < lb; i++) b.Append(alphabet[rnd.Next(alphabet.Length)]);
+            Check(a.ToString(), b.ToString());
+        }
+        // a long document with a handful of edits
+        var doc = new StringBuilder();
+        for (int i = 0; i < 400; i++) doc.Append("این بند شمارهٔ ").Append(i).Append(" از سند آزمایشی است.\n");
+        string original = doc.ToString();
+        string revised = original.Replace("شمارهٔ 20 ", "شمارهٔ بیست ").Replace("آزمایشی", "نمونه").Replace("بند", "پاراگراف");
+        Check(original, revised);
+
+        // two large, mostly different texts: the Myers memory budget must make it
+        // fall back to one replacement instead of allocating an unbounded trace
+        var bigA = new StringBuilder();
+        var bigB = new StringBuilder();
+        for (int i = 0; i < 10000; i++)
+        {
+            bigA.Append("الف").Append(i).Append(' ');
+            bigB.Append("ب").Append(i).Append(' ');
+        }
+        Check(bigA.ToString(), bigB.ToString());
+
+        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
+        Environment.ExitCode = fails == 0 ? 0 : 1;
+    }
+}

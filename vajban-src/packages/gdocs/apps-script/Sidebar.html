@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<!-- the engine and the font, served by the site: the add-on follows each release of vajban.com, with no new review by Google -->
+<script src="https://vajban.com/gdocs/fonts.js"></script>
+<style>
+  :root {
+    --bg: #f5f2e8; --paper: #fff; --ink: #2b2e22; --muted: #666a56; --line: #e2dfd0; --lapis: #5f6549; --lapis-soft: #e6e8dc;
+    --ok: #3d6b34; --ok-soft: #e3eedb; --judge: #8a5a00; --judge-soft: #f6ecd2; --advice: #2f5fb3; --advice-soft: #e4ecfa;
+    --hl-red: rgb(235 64 64 / 0.55); --hl-yellow: rgb(245 190 0 / 0.75); --hl-blue: rgb(50 120 240 / 0.5);
+    --font: "Kahroba", "Vazirmatn", Tahoma, sans-serif; --pill-shift: 0.06em;
+  }
+  /* Kahroba's ascent is much taller than its descent: a little more padding on top (as on the site) */
+  .kahroba { --pill-shift: 0.12em; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 10px 16px; background: var(--bg); color: var(--ink); font: 14px/1.7 var(--font); }
+  button { font: inherit; cursor: pointer; }
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; line-height: 1; min-height: 34px;
+    padding: calc(0.45em + var(--pill-shift)) 14px calc(0.45em - var(--pill-shift)); border-radius: 999px;
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink); font-weight: 500;
+  }
+  .btn-main { background: var(--lapis); border-color: var(--lapis); color: var(--paper); }
+  .btn-small { min-height: 28px; padding: calc(0.35em + var(--pill-shift)) 11px calc(0.35em - var(--pill-shift)); font-size: 0.86rem; }
+  .btn-quiet { background: transparent; color: var(--muted); font-weight: 400; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .brand { display: block; width: 64px; margin: 2px auto 10px; }
+  .logo { display: block; width: 100%; height: auto; }
+  .bar { display: flex; flex-wrap: nowrap; gap: 6px; margin-bottom: 8px; }
+  .bar .btn { flex: 1 1 0; min-width: 0; white-space: nowrap; }
+  .summary { display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 2px; margin: 0 0 10px; color: var(--muted); }
+  .key {
+    display: inline-flex; gap: 4px; align-items: center; border: 1px solid transparent; border-radius: 999px; background: transparent; white-space: nowrap;
+    color: var(--muted); padding: calc(0.3em + var(--pill-shift)) 5px calc(0.3em - var(--pill-shift)); line-height: 1; font-size: 0.78rem;
+  }
+  .key[aria-pressed="true"] { background: var(--paper); border-color: var(--line); color: var(--ink); }
+  .swatch { flex: none; width: 13px; height: 9px; border-radius: 3px 6px 4px 5px; }
+  .s-error { background: var(--hl-red); } .s-warning { background: var(--hl-yellow); } .s-suggestion { background: var(--hl-blue); }
+  .note { margin: 0 0 10px; color: var(--muted); }
+  .clean {
+    display: flex; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 14px; margin: 0 0 10px;
+    background: var(--ok-soft); color: var(--ok); border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); font-weight: 500;
+  }
+  .clean i { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--paper); font-style: normal; }
+  .card {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px; margin-bottom: 8px;
+    display: grid; gap: 4px; box-shadow: 0 1px 2px rgb(60 66 45 / .06);
+  }
+  .card:hover { border-color: color-mix(in srgb, var(--lapis) 35%, var(--line)); }
+  .head { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+  .card.error { border-right: 4px solid var(--hl-red); } .card.warning { border-right: 4px solid var(--hl-yellow); } .card.suggestion { border-right: 4px solid var(--hl-blue); }
+  .chip {
+    font-size: 0.72rem; color: var(--lapis); background: var(--lapis-soft); border-radius: 999px; line-height: 1;
+    display: inline-flex; align-items: center; padding: calc(0.3em + var(--pill-shift)) 0.7em calc(0.3em - var(--pill-shift));
+  }
+  .chip-judge { color: var(--judge); background: var(--judge-soft); }
+  .chip-advice { color: var(--advice); background: var(--advice-soft); }
+  .change { margin: 0; font-size: 1.1rem; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; cursor: pointer; overflow-wrap: anywhere; }
+  .change-words { font-size: 0.8rem; cursor: default; }
+  .from { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--muted); }
+  .warning .from, .no-fix .from { color: var(--ink); text-decoration: none; }
+  .to { color: var(--ok); font-weight: 500; }
+  .arrow, .or { color: var(--muted); font-weight: 400; font-size: 0.9rem; }
+  .msg { margin: 0; font-size: 0.88rem; }
+  .src { margin: 0; font-size: 0.72rem; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .foot { color: var(--muted); font-size: 0.68rem; margin-top: 14px; line-height: 1.9; }
+  .foot a { color: var(--lapis); }
+</style>
+</head>
+<body>
+<a class="brand" href="https://vajban.com" target="_blank" rel="noopener"><svg class="logo" role="img" aria-label="واج‌بان، نگهبان سخن" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 259.71 121.56"><g><g><path fill="#484c36" d="M61.31,52.68c-.9-2.65-2.13-5.62-3.69-8.89-1.56-3.27-3.51-7.12-5.86-11.54l10.04-12.17c1.39,4.04,2.51,8.04,3.38,12,.87,3.96,1.52,7.9,1.96,11.8.44,3.9.66,7.95.66,12.15,0,7.66-1.34,14.06-4.01,19.21-2.67,5.15-6.6,9.04-11.77,11.66-5.17,2.62-11.61,3.92-19.3,3.92-7.04,0-13-1.16-17.89-3.49-4.89-2.33-8.58-5.69-11.08-10.1-2.5-4.41-3.75-9.88-3.75-16.42,0-2.81.13-5.68.4-8.63.27-2.94.71-6.22,1.33-9.84.61-3.61,1.4-7.79,2.37-12.52l4.1,1.04c-.73,3.58-1.31,6.61-1.73,9.09-.42,2.48-.76,4.58-1.01,6.29-.25,1.71-.42,3.21-.52,4.5-.1,1.29-.14,2.45-.14,3.49,0,3.62,1.06,6.66,3.17,9.15,2.11,2.48,5.28,4.32,9.49,5.51,4.21,1.19,9.55,1.79,16.01,1.79,3.62,0,7.05-.23,10.3-.69,3.25-.46,6.2-1.16,8.86-2.11,2.65-.94,4.9-2.03,6.75-3.26,1.85-1.23,3.19-2.6,4.04-4.1-.5-2.58-1.2-5.19-2.11-7.85Z"/><path fill="#484c36" d="M123.1,55.05c-.27-2.73-.66-5.58-1.18-8.54-.52-2.96-1.16-5.89-1.93-8.77l-10.27,9.92c1.81,3.5,3.34,7.13,4.59,10.88,1.25,3.75,2.07,7.28,2.45,10.59-1.42.46-3.01.86-4.76,1.18-1.75.33-3.85.54-6.29.63-2.44.1-5.43.14-8.97.14h-.06c-3.73,0-6.71-.43-8.94-1.3-2.23-.87-3.79-2.3-4.67-4.3-.89-2-1.23-4.69-1.04-8.08L84.73.35l-14.25,8.48,4.33,54.41c.5,6.54,1.59,11.85,3.26,15.92,1.67,4.08,4.02,7.04,7.04,8.89,3.02,1.85,6.88,2.77,11.57,2.77h2.54c5.35,0,9.83-1.05,13.44-3.14,3.62-2.1,6.33-5.24,8.14-9.43,1.81-4.19,2.71-9.35,2.71-15.46,0-2.42-.14-5-.4-7.73Z"/><path fill="#484c36" d="M135.07,65.65c2.5,2.39,6.07,4.23,10.7,5.5,4.63,1.28,10.22,1.92,16.76,1.92,3.23,0,6.48-.13,9.75-.38,3.27-.26,6.43-.68,9.49-1.26,3.06-.58,5.8-1.22,8.22-1.92l1.21,2.96-20.43,16.81c-1.5.55-2.97.94-4.41,1.18s-2.91.36-4.41.36c-7.23,0-13.54-1.2-18.92-3.61-5.39-2.41-9.54-5.84-12.46-10.3-2.92-4.45-4.39-9.68-4.39-15.66,0-4.24.86-8.26,2.57-12.08,1.71-3.81,4.27-7.45,7.67-10.9,3.4-3.45,7.67-6.69,12.81-9.72,5.14-3.03,11.07-5.82,17.8-8.38-1.58-.36-2.99-.67-4.24-.93-1.25-.25-2.52-.56-3.81-.9-1.29-.35-2.8-.76-4.53-1.23-2.54-.77-4.72-1.37-6.55-1.81-1.83-.44-3.36-.77-4.59-.99-1.23-.22-2.31-.33-3.23-.33-2.27,0-4.1.61-5.48,1.83-1.38,1.22-2.73,3.53-4.04,6.93l-3.23-.99c1.46-4.93,3.03-8.98,4.7-12.16,1.67-3.18,3.55-5.51,5.63-7.01,2.08-1.5,4.42-2.25,7.04-2.25.88,0,1.92.11,3.12.33,1.19.22,2.68.59,4.47,1.12,1.79.53,4.07,1.23,6.84,2.11,3.65,1.2,6.88,2.22,9.67,3.04,2.79.82,5.35,1.46,7.67,1.92,2.33.46,4.55.79,6.66.99,2.12.2,4.33.3,6.64.3l-5.48,14.9c-6.85,1.57-13.05,3.28-18.61,5.12-5.56,1.84-10.47,3.81-14.74,5.89-4.27,2.08-7.87,4.25-10.79,6.52-2.92,2.26-5.13,4.59-6.61,6.98-1.48,2.39-2.22,4.87-2.22,7.42,0,3.4,1.25,6.29,3.75,8.68ZM165.4,48.43c1.44,1.13,2.8,2.32,4.07,3.56l-6.92,8.76c-1.46-1.31-2.9-2.52-4.33-3.61-1.42-1.1-2.88-2.15-4.38-3.18l6.92-8.87c1.65,1.1,3.2,2.21,4.64,3.34Z"/><path fill="#484c36" d="M207.92.06l-1.15,84.01-9.17,6.75-3.69-82.28L207.92.06Z"/><path fill="#484c36" d="M244.7,57.96c-3.08.94-6.42,1.41-10.04,1.41s-6.98-.61-9.64-1.82c-2.65-1.21-4.69-2.99-6.12-5.34-1.42-2.35-2.13-5.33-2.13-8.94s.32-7.05.95-10.41c.63-3.37,1.52-6.5,2.65-9.4,1.13-2.9,2.5-5.47,4.1-7.7,1.6-2.23,3.41-3.96,5.45-5.19,2.04-1.23,4.19-1.85,6.46-1.85,2.77,0,5.35.81,7.73,2.42,2.38,1.62,4.55,3.87,6.49,6.75,1.94,2.89,3.61,6.22,4.99,10.01,1.38,3.79,2.41,7.82,3.09,12.09.67,4.27,1.01,8.6,1.01,12.98s-.36,8.72-1.07,12.67c-.71,3.94-1.77,7.44-3.17,10.5-1.41,3.06-3.23,5.68-5.48,7.88-2.25,2.19-4.92,3.87-7.99,5.02-3.08,1.15-6.66,1.75-10.73,1.79l-20.66-6.4,1.67-6.64c4.35.54,8.44.58,12.29.12,3.85-.46,7.45-1.28,10.82-2.45,3.37-1.17,6.53-2.62,9.49-4.33,2.96-1.71,5.88-3.49,8.77-5.34-.12-1.62-.29-3.47-.52-5.57-.23-2.1-.48-4.18-.75-6.26-2.04,1.73-4.6,3.07-7.67,4.01ZM246.41,30.47c-1.63-2.69-3.49-4.74-5.57-6.15-2.08-1.4-4.42-2.11-7.04-2.11s-4.7.67-6.61,2.02c-1.9,1.35-3.4,3.09-4.5,5.22-1.1,2.13-1.64,4.45-1.64,6.95,0,1.19.49,2.2,1.47,3.03.98.83,2.47,1.43,4.47,1.82,2,.39,4.35.58,7.04.58,1.69,0,3.5-.06,5.42-.17,1.92-.12,3.82-.29,5.68-.52,1.87-.23,3.61-.5,5.22-.81-1-3.88-2.32-7.17-3.95-9.87Z"/><path fill="#484c36" d="M37.56,4.74c1.91,1.59,3.73,3.3,5.44,5.11l-9.27,12.36c-1.96-1.91-3.89-3.64-5.77-5.19-1.89-1.54-3.86-3.05-5.92-4.52L31.39,0c2.21,1.57,4.27,3.15,6.18,4.74Z"/><path fill="#484c36" d="M105.34,103.93c1.91,1.59,3.73,3.3,5.44,5.11l-9.27,12.36c-1.96-1.91-3.89-3.64-5.77-5.19-1.89-1.54-3.86-3.05-5.92-4.52l9.34-12.5c2.21,1.57,4.27,3.15,6.18,4.74Z"/><g><path fill="#231f20" d="M130.24,108.85l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path fill="#231f20" d="M154.91,102.32l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path fill="#231f20" d="M179.72,107.37c-.07-.45-.16-.88-.26-1.3l-2.34,1.51c.18.49.35.96.49,1.43.14.47.26.91.36,1.33s.17.82.21,1.2c-.27.1-.56.17-.87.23-.31.05-.63.08-.95.08-.43,0-.82-.06-1.15-.17-.34-.11-.71-.31-1.12-.6.09-.27.17-.54.25-.81.07-.27.14-.55.2-.84.06-.29.11-.6.16-.93l-2.01-.33c-.18.89-.4,1.61-.63,2.15-.24.54-.52.93-.85,1.16-.33.24-.72.36-1.18.36-.32,0-.63-.06-.95-.18-.32-.12-.61-.3-.88-.54.15-.4.27-.84.38-1.32s.22-1.07.32-1.77l-1.97-.32c-.21.93-.39,1.67-.54,2.21-.15.54-.33.94-.52,1.19-.2.25-.45.42-.76.49-.31.07-.72.11-1.22.11h-.69c-.69,0-1.25-.03-1.68-.09-.43-.06-.76-.17-1-.33-.24-.16-.43-.4-.57-.72.32-.16.65-.3.99-.41.35-.12.7-.2,1.06-.24l.63-2.95c-.75,0-1.47-.07-2.19-.2s-1.41-.32-2.1-.55c-.69-.23-1.37-.48-2.04-.75-.49-.18-.92-.35-1.29-.49s-.72-.25-1.03-.33-.6-.12-.88-.12c-.6,0-1.12.2-1.57.6-.45.4-.83.92-1.14,1.56-.31.64-.55,1.32-.71,2.04l1.6.55c.12-.4.25-.74.39-1.03.13-.28.3-.51.51-.67s.48-.24.81-.24c.27,0,.56.04.87.12.31.08.64.17.98.29.34.12.72.25,1.14.39.21.08.41.17.6.24.19.08.39.15.61.22s.41.13.61.18c.2.05.38.1.55.15-.63.38-1.22.71-1.78,1.01-.55.3-1.08.56-1.57.79-.5.23-.97.42-1.41.57-.45.15-.89.25-1.33.32-.44.07-.89.1-1.34.1h-10.03c-.56,0-1.05-.03-1.46-.09-.41-.06-.77-.16-1.06-.28-.29-.13-.53-.29-.72-.49-.18-.2-.32-.44-.41-.73l-1.13-3.52-2.46,2.31c.48,1.08.87,2.02,1.16,2.84.29.82.51,1.55.65,2.19s.21,1.24.21,1.82c-.17.23-.42.44-.76.62-.33.18-.73.35-1.2.49-.46.14-.97.24-1.52.32-.55.07-1.12.11-1.72.11-1.07,0-1.96-.11-2.66-.33s-1.23-.57-1.58-1.03-.52-1.05-.52-1.78c0-.28,0-.56.02-.82.01-.26.04-.57.09-.91.05-.35.11-.78.21-1.32.09-.53.21-1.23.36-2.09l-1.98-.39c-.22,1.08-.39,1.98-.52,2.72-.13.73-.22,1.38-.27,1.95-.05.57-.08,1.13-.08,1.7,0,1.21.27,2.25.82,3.11.55.86,1.33,1.52,2.35,1.98s2.24.7,3.64.7c1.17,0,2.2-.16,3.1-.48.9-.32,1.65-.79,2.25-1.41.6-.62,1.06-1.38,1.38-2.27.32-.89.47-1.93.45-3.1.3.36.62.66.95.88.33.23.7.39,1.1.5.4.1.84.16,1.32.16h9.02c.87,0,1.66-.08,2.38-.23.72-.15,1.37-.35,1.96-.6s1.14-.53,1.65-.86,1.03-.68,1.53-1.06c.19-.13.38-.26.55-.4s.34-.26.48-.37c.15.58.35,1.08.59,1.52.24.44.54.81.9,1.1.36.3.79.52,1.3.67.51.15,1.11.23,1.8.23h.83c.72,0,1.36-.14,1.93-.42s1.02-.7,1.38-1.26c.38.61.81,1.07,1.31,1.37.5.3,1.07.44,1.71.44.68,0,1.29-.16,1.83-.48.53-.32.96-.77,1.29-1.36.38.62.84,1.07,1.36,1.38.52.3,1.11.46,1.76.46.75,0,1.39-.2,1.91-.59.52-.4.92-.97,1.18-1.74.26-.76.4-1.7.4-2.81,0-.42-.02-.86-.05-1.3-.03-.45-.09-.89-.16-1.34Z"/><path fill="#231f20" d="M200.4,108.82c-.21-.86-.47-1.69-.79-2.51l-2.45,2.31c.45.99.83,1.9,1.14,2.72.3.82.53,1.57.67,2.26.14.69.22,1.32.24,1.89-.16.22-.41.42-.73.61-.33.19-.73.35-1.19.48-.47.13-.98.24-1.54.32s-1.14.12-1.73.12c-1.08,0-1.98-.11-2.67-.32s-1.22-.56-1.57-1.03c-.35-.47-.52-1.06-.52-1.79,0-.29,0-.57.02-.82s.04-.55.09-.9c.05-.35.11-.78.21-1.32.09-.53.21-1.23.36-2.1l-1.98-.39c-.21,1.07-.38,1.98-.51,2.72-.13.74-.22,1.4-.28,1.97s-.08,1.13-.08,1.7c0,1.2.27,2.23.82,3.09.55.86,1.33,1.52,2.35,1.98s2.23.69,3.63.69c1.57,0,2.88-.26,3.95-.78s1.87-1.28,2.42-2.28.83-2.21.83-3.62c0-.78-.06-1.6-.17-2.44-.11-.84-.28-1.69-.49-2.55Z"/><path fill="#231f20" d="M193.8,108.27l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path fill="#231f20" d="M218.02,117.29l-1.66,1.78c.28.25.56.51.83.79s.54.59.82.93l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83Z"/><polygon fill="#231f20" points="247.38 94.8 239.14 96.98 238.92 98.42 247.18 96.24 247.38 94.8"/><path fill="#231f20" d="M255.53,108.39c-.05-.5-.13-1.04-.22-1.6s-.21-1.12-.35-1.67l-2.26,1.81c.27.74.49,1.5.67,2.25.18.76.28,1.46.31,2.12-.3.08-.62.16-.97.21-.35.06-.71.1-1.09.13-.38.03-.8.04-1.25.04h-.25c-.6,0-1.1-.05-1.49-.14-.4-.1-.76-.28-1.08-.54-.32-.26-.65-.64-.99-1.11-.34-.48-.75-1.1-1.22-1.88-.56-.92-1.07-1.7-1.53-2.34s-.93-1.2-1.41-1.71c-.48-.5-1.03-1.01-1.63-1.53l7.24-1.45.33-3.07-9.62,2.43-.51,3.32c.64.55,1.22,1.07,1.74,1.59.52.51,1,1.03,1.43,1.55.43.52.84,1.07,1.22,1.65.38.58.75,1.22,1.11,1.89-.24.35-.52.62-.85.81-.33.2-.77.33-1.31.41s-1.24.12-2.1.12h-1.68c-.55,0-1.1.15-1.65.46s-1.09.72-1.59,1.25-.94,1.14-1.33,1.84-.68,1.45-.89,2.26c-.76-.48-1.38-.98-1.85-1.49-.47-.51-.83-1.06-1.08-1.65.85-.29,1.61-.65,2.28-1.07s1.23-.9,1.68-1.44.8-1.12,1.04-1.76.36-1.32.36-2.03c0-.63-.08-1.22-.24-1.78-.16-.55-.38-1.05-.66-1.48s-.6-.78-.96-1.03-.74-.37-1.14-.37c-.49,0-.97.15-1.43.44-.46.29-.89.7-1.29,1.22-.4.52-.75,1.12-1.07,1.82-.32.69-.57,1.45-.74,2.26-.18.82-.28,1.66-.3,2.54-.12,0-.22.01-.32.01h-.94c-.48,0-.91-.03-1.28-.1-.37-.07-.72-.19-1.04-.38-.33-.18-.67-.44-1.03-.77.03-.26.06-.52.1-.78.03-.26.07-.57.1-.91s.06-.75.09-1.21l-2.1-.07c-.05.87-.13,1.58-.24,2.13-.11.55-.31.99-.57,1.3-.27.31-.61.52-1.04.63-.43.11-.99.16-1.69.16h-8.33s0,0,0,0h0s-.01,0-.01,0c-.65,0-1.17-.07-1.55-.22s-.64-.39-.78-.74-.2-.83-.2-1.44l.29-11.86-2.8,1.7.53,10.49c.06,1.21.26,2.22.6,3.02.34.81.84,1.41,1.49,1.8s1.46.59,2.41.59h.01s0,0,0,0h8.33c.66,0,1.29-.1,1.89-.31.6-.21,1.12-.49,1.57-.85s.79-.8,1-1.3c.27.51.62.96,1.04,1.33.43.37.91.65,1.45.85.54.2,1.13.29,1.76.29h.01c.25,0,.49-.01.72-.03.23-.02.47-.05.74-.08.36,1.5,1.08,2.83,2.16,4s2.42,2.05,4.02,2.64l1.42-2.61c-.21-.09-.42-.2-.64-.32-.22-.12-.46-.26-.71-.4.25-.94.7-1.7,1.33-2.3.63-.6,1.35-.89,2.15-.89h2.63c.99,0,1.86-.1,2.61-.31s1.36-.53,1.83-.96c.47-.43.82-.96,1.03-1.59.32.48.67.91,1.03,1.28.36.37.76.67,1.18.9.42.23.88.4,1.37.51.5.11,1.05.17,1.65.17h.41c1.11,0,2.04-.19,2.77-.58.73-.38,1.28-.96,1.65-1.74.37-.78.56-1.75.56-2.93,0-.42-.03-.89-.08-1.39ZM228.78,111.55c.02-.73.08-1.41.2-2.03.12-.62.29-1.17.52-1.65.23-.48.5-.87.83-1.18.33-.31.69-.51,1.08-.61.32.07.6.24.84.51.24.27.43.62.57,1.03.14.41.21.88.21,1.4s-.14.93-.41,1.27c-.27.34-.72.61-1.33.8-.62.19-1.45.34-2.51.45Z"/><path fill="#231f20" d="M252.39,103.14l1.67-1.78c-.24-.3-.49-.6-.77-.89s-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/></g></g></g></svg></a>
+<div class="bar">
+  <button class="btn btn-main" id="fixall" disabled title="جایگزینی همۀ غلط‌های قطعی">درست‌کن</button>
+  <button class="btn" id="recheck" disabled>بررسی دوباره</button>
+</div>
+<div id="summary"><p class="note">در حال بار کردن واج‌بان…</p></div>
+<div id="cards"></div>
+<div class="foot">
+  متن شما همین‌جا، در مرورگر خودتان، بررسی می‌شود و به جایی فرستاده نمی‌شود.<br>
+  <a href="https://vajban.com/about" target="_blank" rel="noopener">دربارۀ واج‌بان</a>
+  <span id="ver"></span>
+</div>
+
+<script src="https://vajban.com/gdocs/lexicon.js"></script>
+<script src="https://vajban.com/gdocs/engine.js"></script>
+<script>
+  var issues = [];      // the cards of the last check, each with its paragraph span (where)
+  var starts = [];      // where each paragraph starts in the joined text
+  var hidden = {};      // «نادیده»: key → true, for this sidebar only
+  var only = null;      // the colour the cards are filtered to, or null
+  var busy = false;
+  var KINDS = [['error', 'غلط قطعی'], ['warning', 'شاید غلط'], ['suggestion', 'پیشنهاد']];
+
+  var $ = function (id) { return document.getElementById(id); };
+  var fa = function (n) { return Number(n).toLocaleString('fa-IR'); };
+  var faVer = function (v) { return v.replace(/[0-9]/g, function (d) { return '۰۱۲۳۴۵۶۷۸۹'[d]; }); };
+  var esc = function (s) { return s.replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // the invisible marks the engine puts at the start of its tentative messages
+  var clean = function (s) { return s.replace(/[⁢⁣⁤]/g, ''); };
+  var clip = function (s, max) { max = max || 40; if (s.length <= max) return s; var h = Math.floor((max - 1) / 2); return s.slice(0, h) + '…' + s.slice(-h); };
+  var keyOf = function (x) { return x.rule + '|' + x.text + '|' + x.message; };
+  var shown = function () { return issues.filter(function (x) { return !hidden[keyOf(x)]; }); };
+
+  function note(s) { $('summary').innerHTML = '<p class="note">' + esc(s) + '</p>'; }
+  function setBusy(b) { busy = b; $('recheck').disabled = b; $('fixall').disabled = b || !reds().length; }
+
+  /** A span of the joined text as (paragraph, start, end); null if it crosses paragraphs. */
+  function locate(start, end) {
+    var i = 0;
+    while (i + 1 < starts.length && starts[i + 1] <= start) i++;
+    var next = i + 1 < starts.length ? starts[i + 1] - 1 : Infinity;
+    return end <= next ? { i: i, start: start - starts[i], end: end - starts[i] } : null;
+  }
+
+  // «درست‌کن», as on the site: every red card with one fix
+  function reds() {
+    return shown().filter(function (x) { return x.severity === 'error' && x.replacements.length === 1; });
+  }
+
+  function run() {
+    if (busy) return;
+    setBusy(true);
+    if (!issues.length) note('در حال خواندن سند…');
+    google.script.run
+      .withFailureHandler(fail)
+      .withSuccessHandler(function (paras) {
+        starts = [];
+        var at = 0;
+        paras.forEach(function (p) { starts.push(at); at += p.length + 1; });
+        VajbanEngine.check(paras.join('\n')).then(function (found) {
+          issues = found.map(function (x) { x.where = locate(x.start, x.end); return x; }).filter(function (x) { return x.where; });
+          busy = false;
+          render();
+          setBusy(false);
+        }, fail);
+      })
+      .getParagraphs();
+  }
+
+  function fail(err) {
+    setBusy(false);
+    note('خطا: ' + (err && err.message ? err.message : err));
+  }
+
+  function card(x, k) {
+    var label = VajbanEngine.labels[x.rule] || '';
+    var kind = x.severity === 'warning' ? '<span class="chip chip-judge">نیازمند تشخیص</span>'
+      : x.severity === 'suggestion' ? '<span class="chip chip-advice">پیشنهاد</span>' : '';
+    var to = x.replacements.map(function (r) { return '<span class="to">' + (esc(clip(r)) || '(حذف)') + '</span>'; }).join('<span class="or"> یا </span>');
+    var words = x.replacements.length === 1 ? VajbanEngine.explainChange(x.text, x.replacements[0]) : null;
+    var buttons = x.replacements.length > 1
+      ? x.replacements.map(function (r, j) { return '<button class="btn btn-small" data-fix="' + k + '" data-alt="' + j + '">' + (esc(clip(r, 18)) || '(حذف)') + '</button>'; }).join('')
+      : x.replacements.length ? '<button class="btn btn-small" data-fix="' + k + '" data-alt="0">جایگزین</button>' : '';
+    return '<div class="card ' + x.severity + (x.replacements.length ? '' : ' no-fix') + '">' +
+      '<div class="head">' + (label ? '<span class="chip">' + esc(label) + '</span>' : '') + kind + '</div>' +
+      '<p class="change" data-go="' + k + '" title="نشان دادن در سند"><span class="from">' + esc(clip(x.text)) + '</span>' +
+      (x.replacements.length ? '<span class="arrow">←</span>' + to : '') + '</p>' +
+      (words ? '<p class="change change-words"><span class="from">' + esc(words[0]) + '</span><span class="arrow">←</span><span class="to">' + esc(words[1]) + '</span></p>' : '') +
+      '<p class="msg">' + esc(clean(x.message)) + '</p>' +
+      (x.source ? '<p class="src">' + esc(x.source) + '</p>' : '') +
+      '<div class="actions">' + buttons + '<button class="btn btn-small btn-quiet" data-hide="' + k + '">نادیده</button></div>' +
+      '</div>';
+  }
+
+  function render() {
+    var list = shown();
+    var n = { error: 0, warning: 0, suggestion: 0 };
+    list.forEach(function (x) { n[x.severity]++; });
+    if (only && !n[only]) only = null;
+    if (!list.length) {
+      $('summary').innerHTML = '<p class="clean"><i>✓</i>ایرادی پیدا نشد</p>';
+    } else {
+      $('summary').innerHTML = '<div class="summary">' + KINDS.map(function (kd) {
+        return '<button class="key" data-only="' + kd[0] + '" aria-pressed="' + (only === kd[0]) + '"' + (n[kd[0]] ? '' : ' disabled') +
+          ' title="فقط همین رنگ"><span class="swatch s-' + kd[0] + '"></span>' + fa(n[kd[0]]) + ' ' + kd[1] + '</button>';
+      }).join('') + '</div>';
+    }
+    $('fixall').disabled = busy || !reds().length;
+    $('cards').innerHTML = list.filter(function (x) { return !only || x.severity === only; })
+      .map(function (x) { return card(x, issues.indexOf(x)); }).join('');
+  }
+
+  function edit(x, to) {
+    return { i: x.where.i, start: x.where.start, end: x.where.end, from: x.text, to: to };
+  }
+
+  function apply(edits) {
+    setBusy(true);
+    google.script.run
+      .withFailureHandler(fail)
+      .withSuccessHandler(function (r) {
+        busy = false;
+        run();
+        if (r.skipped) note(fa(r.skipped) + ' مورد اصلاح نشد، چون متن آن‌جا عوض شده بود. دوباره بررسی می‌شود…');
+      })
+      .replaceSpans(edits);
+  }
+
+  document.addEventListener('click', function (ev) {
+    var t = ev.target.closest('[data-go],[data-fix],[data-hide],[data-only]');
+    if (!t || busy) return;
+    if (t.dataset.only) {
+      only = only === t.dataset.only ? null : t.dataset.only;
+      render();
+    } else if (t.dataset.go) {
+      var x = issues[+t.dataset.go];
+      google.script.run.withFailureHandler(fail).withSuccessHandler(function (ok) {
+        if (!ok) note('متن سند عوض شده است؛ «بررسی دوباره» را بزنید.');
+      }).selectSpan(x.where.i, x.where.start, x.where.end, x.text);
+    } else if (t.dataset.fix) {
+      var y = issues[+t.dataset.fix];
+      apply([edit(y, y.replacements[+t.dataset.alt])]);
+    } else if (t.dataset.hide) {
+      hidden[keyOf(issues[+t.dataset.hide])] = true;
+      render();
+    }
+  });
+  $('recheck').addEventListener('click', run);
+  $('fixall').addEventListener('click', function () {
+    var r = reds();
+    if (r.length && !busy) apply(r.map(function (x) { return edit(x, x.replacements[0]); }));
+  });
+
+  if (window.VajbanEngine) {
+    $('ver').textContent = ' · نسخۀ ' + faVer(VajbanEngine.version);
+    run();
+  } else {
+    note('واج‌بان بار نشد. اتصال اینترنت را ببینید و ستون را دوباره باز کنید.');
+  }
+</script>
+</body>
+</html>

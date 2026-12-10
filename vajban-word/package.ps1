@@ -1,0 +1,103 @@
+<#
+.SYNOPSIS
+    Packages the built add-in into vajban-word\release\vajban-word.zip.
+
+.DESCRIPTION
+    The zip is self-contained: dist\ (add-in, UI, version) plus install.ps1,
+    uninstall.ps1, the licenses and a short README. The CI commits it after
+    every merge so a download of the repository is installable offline.
+#>
+param([switch]$NoPause)
+
+$ErrorActionPreference = 'Stop'
+trap {
+    Write-Host ''
+    Write-Host ('Error: ' + $_) -ForegroundColor Red
+    if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }
+    exit 1
+}
+
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repo = Split-Path -Parent $here
+$dist = Join-Path $here 'dist'
+if (-not (Test-Path (Join-Path $dist 'Vajban.WordAddin.dll'))) { throw 'nothing built: run build.ps1 first.' }
+
+$release = Join-Path $here 'release'
+$zip = Join-Path $release 'vajban-word.zip'
+$stage = Join-Path $env:TEMP ('vajban-release-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Force $stage, $release | Out-Null
+try {
+    Copy-Item $dist (Join-Path $stage 'dist') -Recurse
+    # build output that must not be redistributed or is not used by the Word pane
+    Remove-Item (Join-Path $stage 'dist\WordRoundTripTest.exe') -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $stage 'dist\ui\kahroba.woff2') -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $stage 'dist\ui\gdocs') -Recurse -Force -ErrorAction SilentlyContinue
+
+    # the packaged privacy/terms must be the Word versions, not the upstream Google Docs pages
+    foreach ($page in 'privacy.html', 'terms.html') {
+        $path = Join-Path $stage "dist\ui\$page"
+        if (-not (Test-Path $path) -or (Get-Content $path -Raw) -notmatch 'مایکروسافت ورد') {
+            throw "$page is not the Word-specific page; run build.ps1 first"
+        }
+    }
+
+    Copy-Item (Join-Path $here 'install.ps1'), (Join-Path $here 'uninstall.ps1') $stage
+    Copy-Item (Join-Path $repo 'LICENSE') $stage
+    Copy-Item (Join-Path $repo 'NOTICE') $stage
+    Copy-Item (Join-Path $here 'LICENSE') (Join-Path $stage 'LICENSE-MIT.txt')
+    @'
+vajban-word for Microsoft Word
+==============================
+
+Install (no admin rights needed):
+  Right-click install.ps1 and choose "Run with PowerShell",
+  or in a PowerShell window:
+      powershell -ExecutionPolicy Bypass -File .\install.ps1
+
+Close Word before installing or updating.
+
+Then open Word: a "واج‌بان" tab appears in the ribbon.
+
+Update: close Word, download the latest release from
+  https://github.com/MHShokuhi/vajban-word/releases
+extract it, and run install.ps1 again. Settings and the log stay in
+%APPDATA%\vajban.
+
+Uninstall:
+      powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
+
+This package works completely offline.
+Licenses: the Word add-in is MIT (LICENSE-MIT.txt); the bundled vajban
+engine is PolyForm Noncommercial 1.0.0 (LICENSE). See NOTICE.
+'@ | Set-Content (Join-Path $stage 'README.txt') -Encoding utf8
+
+    if (Test-Path $zip) { Remove-Item $zip -Force }
+    Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
+
+    # make sure a release never ships the licensed font, the test binary or the Google Docs UI
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive = [IO.Compression.ZipFile]::OpenRead($zip)
+    try {
+        $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        $bad = @($names | Where-Object {
+            $_ -match '(^|/)kahroba\.woff2$' -or
+            $_ -eq 'dist/WordRoundTripTest.exe' -or
+            $_ -match '^dist/ui/gdocs/'
+        })
+        if ($bad.Count -gt 0) { throw ('unwanted files in the zip: ' + ($bad -join ', ')) }
+        foreach ($required in @('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'install.ps1', 'uninstall.ps1', 'dist/Vajban.WordAddin.dll')) {
+            if ($names -notcontains $required) { throw "missing from the zip: $required" }
+        }
+    }
+    finally {
+        $archive.Dispose()
+    }
+
+    $size = [Math]::Round((Get-Item $zip).Length / 1MB, 1)
+    Write-Host "packaged: $zip ($size MB)"
+}
+finally {
+    Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+}
+
+if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }

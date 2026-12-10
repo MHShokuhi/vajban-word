@@ -1,0 +1,3 @@
+repo=https://github.com/NavidBerahmand/vajban
+commit=f275837cfcbfe6f8a22af0a1585264d94d3c128e
+date=2026-12-10T17:46:22Z

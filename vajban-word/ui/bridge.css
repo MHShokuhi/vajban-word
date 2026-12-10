@@ -1,0 +1,104 @@
+/* Word bridge bar: sits above the Vajban page, matches its type and palette. */
+#vjb-bar {
+    position: sticky;
+    top: 0;
+    z-index: 1000;
+    direction: rtl;
+    font-family: "Vazirmatn", Tahoma, sans-serif;
+    font-size: 13px;
+    color: var(--ink, #2b2e22);
+    background: var(--paper, #fff);
+    border-bottom: 1px solid var(--line, #e2dfd0);
+    box-shadow: 0 1px 4px rgb(60 66 45 / 0.06);
+    padding: 6px 10px;
+}
+#vjb-bar .vjb-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+#vjb-bar button {
+    font: inherit;
+    color: inherit;
+    background: var(--surface-2, #ebe8db);
+    border: 0;
+    border-radius: 8px;
+    padding: 5px 10px;
+    cursor: pointer;
+    line-height: 1.4;
+}
+#vjb-bar button:hover { filter: brightness(0.96); }
+#vjb-bar button:disabled { opacity: 0.45; cursor: default; }
+#vjb-bar button.vjb-primary { background: var(--lapis, #5f6549); color: #fff; }
+#vjb-bar button.vjb-icon { padding: 5px 8px; }
+#vjb-seg { display: inline-flex; border-radius: 8px; overflow: hidden; background: var(--surface-2, #ebe8db); }
+#vjb-seg button { border-radius: 0; background: transparent; }
+#vjb-seg button + button { border-inline-start: 1px solid var(--line, #e2dfd0); }
+#vjb-switch { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+#vjb-switch input {
+    position: absolute;
+    width: 1px; height: 1px;
+    margin: -1px; padding: 0; border: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+#vjb-switch input:focus + .vjb-track,
+#vjb-switch input:focus-visible + .vjb-track {
+    outline: 2px solid var(--lapis, #5f6549);
+    outline-offset: 2px;
+}
+#vjb-switch .vjb-track {
+    width: 32px; height: 18px; border-radius: 999px; background: #c9c6b7; position: relative; transition: background 0.15s;
+}
+#vjb-switch .vjb-track::after {
+    content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 14px; height: 14px; border-radius: 50%;
+    background: #fff; transition: transform 0.15s;
+}
+#vjb-switch input:checked + .vjb-track { background: var(--ok, #3d6b34); }
+#vjb-switch input:checked + .vjb-track::after { transform: translateX(-14px); }
+:root[dir="ltr"] #vjb-switch input:checked + .vjb-track::after { transform: translateX(14px); }
+#vjb-status { margin-top: 4px; min-height: 0; color: var(--muted, #666a56); white-space: pre-wrap; }
+#vjb-status:empty { display: none; }
+#vjb-status.vjb-ok { color: var(--ok, #3d6b34); }
+#vjb-status.vjb-warn { color: var(--judge, #8a5a00); }
+#vjb-status.vjb-err { color: #b3261e; }
+#vjb-pop {
+    margin-top: 6px; padding: 8px 10px; border: 1px solid var(--line, #e2dfd0); border-radius: 10px;
+    background: var(--paper, #fff); display: grid; gap: 8px;
+}
+#vjb-pop[hidden] { display: none; }
+#vjb-pop label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+#vjb-pop .vjb-meta { color: var(--muted, #666a56); font-size: 12px; }
+#vjb-release-status { white-space: pre-wrap; color: var(--muted, #666a56); }
+#vjb-release-status.vjb-err { color: #b3261e; }
+#vjb-release-status.vjb-ok { color: var(--ok, #3d6b34); }
+#vjb-release-open { justify-self: start; }
+#vjb-nav {
+    position: fixed;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--paper, #fff) 92%, transparent);
+    border: 1px solid var(--line, #e2dfd0);
+    box-shadow: 0 4px 16px rgb(60 66 45 / 0.18);
+    direction: rtl;
+    font-family: "Vazirmatn", Tahoma, sans-serif;
+    font-size: 12px;
+    color: var(--ink, #2b2e22);
+}
+#vjb-nav button {
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 999px;
+    padding: 4px 10px;
+    cursor: pointer;
+}
+#vjb-nav button:hover { background: var(--surface-2, #ebe8db); }
+#vjb-count { min-width: 48px; text-align: center; color: var(--muted, #666a56); padding-inline: 4px; }
+#vjb-count:empty { display: none; }

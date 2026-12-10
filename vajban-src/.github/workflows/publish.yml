@@ -1,0 +1,118 @@
+# Publish the npm package `vajban` (packages/vajban) with npm Trusted Publishing (OIDC): no npm token is stored anywhere.
+#
+# Runs only in the public repository NavidBerahmand/vajban (never in the private NavidBerahmand/vajban-dev, which has the same file):
+# - on a published GitHub release whose tag is v<version> (e.g. v1.6.20): every test, then `npm publish`, with provenance;
+# - by hand (Actions → "Publish to npm" → Run workflow): the tests and `npm publish --dry-run`; with "first publish" ticked: once only, to put the first
+#   version on npm before a trusted publisher can be set up (npm requires the package to exist). It stages the version
+#   with a short-lived stage-only token (secret NPM_STAGE_TOKEN); a maintainer then approves it on npmjs.com with 2FA.
+#
+# npm's requirements (docs.npmjs.com/trusted-publishers): npm CLI 11.5.1 or later (11.15.0 for `npm stage`), Node 22.14.0
+# or later, `id-token: write`, a GitHub-hosted runner, and package.json's repository.url equal to this repository.
+# Provenance is generated automatically for a trusted publish from a public repository.
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      first_publish:
+        description: "First publish only: stage the first version with the NPM_STAGE_TOKEN secret, to approve on npmjs.com"
+        type: boolean
+        default: false
+      publish:
+        description: "Publish this version now with trusted publishing (as a GitHub release does)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-npm
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: (github.repository == 'NavidBerahmand/vajban' || github.repository == 'NavidBerahmand/Vajban')
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: true
+      matrix:
+        # every Node line package.json's engines (>=22) covers that is supported today
+        node: ["22", "24", "26"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false # never use caching in release builds
+      - run: npm ci
+      # every suite of the repository: the presets, the site, and the package (API, command line, parity sample)
+      - run: npm test
+      # parity with the site on every text of the corpus, once
+      - if: matrix.node == '24'
+        run: npm run test:parity --workspace vajban
+      # the tarball as users get it: installed, required, imported, run, and its types checked
+      - run: node scripts/pack-smoke.mjs vajban
+
+  publish:
+    needs: test
+    if: (github.repository == 'NavidBerahmand/vajban' || github.repository == 'NavidBerahmand/Vajban')
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # npm Trusted Publishing (OIDC) and provenance
+    defaults:
+      run:
+        working-directory: packages/vajban
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - name: npm 11.15 or later (trusted publishing needs 11.5.1, `npm stage` 11.15.0)
+        run: |
+          npm --version
+          node -e 'const [a, b] = process.argv[1].split(".").map(Number); if (a < 11 || (a === 11 && b < 15)) process.exit(1)' "$(npm --version)" || npm install -g npm@11.21.3
+          npm --version
+      - run: npm ci
+        working-directory: .
+      - name: The version to publish
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          SITE="$(node -p 'require("../web/package.json").version')"
+          if [ "$VERSION" != "$SITE" ]; then echo "::error::packages/vajban is $VERSION but the site is $SITE"; exit 1; fi
+          if [ "${{ github.event_name }}" = "release" ] && [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::the release tag is $TAG, but packages/vajban/package.json is $VERSION (expected tag v$VERSION)"; exit 1
+          fi
+          if npm view "vajban@$VERSION" version >/dev/null 2>&1; then
+            echo "::notice::vajban@$VERSION is already on npm: nothing to publish"; echo "published=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "published=no" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - name: Publish (trusted publishing, with provenance)
+        if: steps.version.outputs.published == 'no' && (github.event_name == 'release' || (github.event_name == 'workflow_dispatch' && inputs.publish))
+        run: npm publish
+      - name: Dry run (run by hand without "first publish" or "publish")
+        if: github.event_name == 'workflow_dispatch' && !inputs.first_publish && !inputs.publish
+        run: npm publish --dry-run
+      - name: First publish (stage with NPM_STAGE_TOKEN, then approve on npmjs.com)
+        if: steps.version.outputs.published == 'no' && github.event_name == 'workflow_dispatch' && inputs.first_publish
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_STAGE_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "::error::add the repository secret NPM_STAGE_TOKEN first"; exit 1; fi
+          npm stage publish
+          echo "::notice::vajban@${{ steps.version.outputs.version }} is staged: approve it on npmjs.com (Staged Packages), then set up the trusted publisher"

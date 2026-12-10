@@ -1,0 +1,41 @@
+# Deploy @vajban_bot to Telegram Serverless (core.telegram.org/bots/serverless): the bot's handlers in
+# packages/telegram/tgcloud, with the vajban engine built from this repository (the same code as the npm package).
+# Runs only in the public repository NavidBerahmand/vajban, on a published release or by hand; needs the repository
+# secret TGCLOUD_TOKEN (@BotFather → the bot → Serverless → CLI Access).
+name: Deploy the Telegram bot
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-telegram
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: (github.repository == 'NavidBerahmand/vajban' || github.repository == 'NavidBerahmand/Vajban')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - run: npm ci
+      - name: Build the engine module (tgcloud/lib/vajban.js)
+        run: node packages/telegram/build.mjs
+      - name: Push to Telegram Serverless
+        working-directory: packages/telegram
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: |
+          if [ -z "$TGCLOUD_TOKEN" ]; then echo "::error::add the repository secret TGCLOUD_TOKEN first"; exit 1; fi
+          # a fresh checkout has no sync state, and this repository is the only source of the bot: overwrite it
+          npx -y -p @tgcloud/cli@0.2.0 tgcloud push --force

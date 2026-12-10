@@ -1,0 +1,573 @@
+<title>واج‌بان، نگهبان سخن</title>
+<!--
+  This font is considered a proprietary software. To gain information about the laws regarding the use of these fonts, please visit www.fontiran.com
+  This set of fonts are used in this project under the license: (3CP2ZTOG)
+  https://fontiran.com/license/3CP2ZTOG
+-->
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>
+  // Light unless the reader chose dark on this page before.
+  try { document.documentElement.dataset.theme = localStorage.getItem("vajban:theme") || localStorage.getItem("dorostnevis:theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<script src="app.js" defer charset="utf-8"></script>
+<style>
+  /* Vazirmatn (OFL), self-hosted since 1.6.16: Google Fonts is filtered or slow in Iran and its stylesheet blocked the first paint */
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/vazirmatn-arabic-400.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/vazirmatn-arabic-500.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/vazirmatn-arabic-700.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 800; font-display: swap; src: url(/fonts/vazirmatn-arabic-800.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  /* Layout: one sheet of paper. The text is the page; errors are marked on it with a highlighter
+     (red: certain, yellow: possible) and explained in a note that opens on the word itself. */
+  /* Colours, type and shapes follow sorayesh.com: a cream page, a white sheet, olive ink. */
+  :root {
+    --bg: #f5f2e8; --logo: #484c36;
+    --paper: #ffffff;
+    --surface-2: #ebe8db;
+    --ink: #2b2e22;
+    --muted: #666a56;
+    --line: #e2dfd0;
+    --lapis: #5f6549;
+    --lapis-soft: #e6e8dc;
+    --ok: #3d6b34;
+    --ok-soft: #e3eedb;
+    --judge: #8a5a00;
+    --judge-soft: #f6ecd2;
+    --hl-red: rgb(255 92 92 / 0.34);
+    --hl-red-strong: rgb(235 64 64 / 0.55);
+    --hl-yellow: rgb(255 214 10 / 0.5);
+    --hl-yellow-strong: rgb(245 190 0 / 0.75);
+    --hl-blue: rgb(70 140 255 / 0.26);
+    --hl-blue-strong: rgb(50 120 240 / 0.5);
+    --advice: #2f5fb3;
+    --advice-soft: #e4ecfa;
+    --shadow: 0 1px 2px rgb(60 66 45 / .06), 0 8px 24px rgb(60 66 45 / .07);
+    --shadow-pop: 0 2px 6px rgb(60 66 45 / .1), 0 14px 36px rgb(60 66 45 / .16);
+    --font: "Kahroba", "Vazirmatn", Tahoma, sans-serif;
+    --radius: 18px;
+    --cntr: 50;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #1a1c15; --logo: #b3b996; --paper: #23261d; --surface-2: #2c2f25; --ink: #e9e7dc; --muted: #94977f; --line: #34372b;
+      --lapis: #b3b996; --lapis-soft: #33372a; --ok: #9fcf86; --ok-soft: #26331f; --judge: #e9b75a; --judge-soft: #3a3016;
+      --hl-red: rgb(255 90 90 / 0.32); --hl-red-strong: rgb(255 90 90 / 0.5);
+      --hl-yellow: rgb(255 210 40 / 0.3); --hl-yellow-strong: rgb(255 210 40 / 0.48);
+      --hl-blue: rgb(110 165 255 / 0.3); --hl-blue-strong: rgb(110 165 255 / 0.5); --advice: #9dbcf2; --advice-soft: #22304a;
+      --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35);
+      --shadow-pop: 0 2px 6px rgb(0 0 0 / .35), 0 14px 36px rgb(0 0 0 / .5);
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1c15; --logo: #b3b996; --paper: #23261d; --surface-2: #2c2f25; --ink: #e9e7dc; --muted: #94977f; --line: #34372b;
+    --lapis: #b3b996; --lapis-soft: #33372a; --ok: #9fcf86; --ok-soft: #26331f; --judge: #e9b75a; --judge-soft: #3a3016;
+    --hl-red: rgb(255 90 90 / 0.32); --hl-red-strong: rgb(255 90 90 / 0.5);
+    --hl-yellow: rgb(255 210 40 / 0.3); --hl-yellow-strong: rgb(255 210 40 / 0.48);
+    --hl-blue: rgb(110 165 255 / 0.3); --hl-blue-strong: rgb(110 165 255 / 0.5); --advice: #9dbcf2; --advice-soft: #22304a;
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35);
+    --shadow-pop: 0 2px 6px rgb(0 0 0 / .35), 0 14px 36px rgb(0 0 0 / .5);
+    color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    font-weight: 350;
+    line-height: 1.75;
+    letter-spacing: -0.01em;
+    direction: rtl;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Kahroba's contrast axis, as on sorayesh.com */
+  *, *::before, *::after { font-variation-settings: "CNTR" var(--cntr), "wdth" 100; }
+  strong, b { font-weight: 500; }
+  .wrap {
+    max-width: 880px;
+    margin: 0 auto;
+    padding-block: 28px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: grid;
+    gap: 18px;
+  }
+  /* the header: title and motto on the centre line, a short note under them */
+  .head { display: grid; justify-items: center; text-align: center; gap: 2px; padding-top: 6px; }
+  h1 { margin: 0; font-weight: 500; font-size: clamp(1.9rem, 5vw, 2.4rem); line-height: 1.25; }
+  h1 .zwnj-demo { color: var(--lapis); }
+  /* the logo (1.14.3, the owner's drawing): its two inks from the theme, so it reads in the dark too */
+  .brand { line-height: 0; margin: 4px 0 12px; }
+  .logo { display: block; width: clamp(75px, 17vw, 100px); height: auto; }
+  .logo .logo-mark { fill: var(--logo); }
+  .logo .logo-tag { fill: var(--ink); }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .motto { margin: 0 0 10px; color: var(--muted); font-weight: 450; font-size: 1rem; letter-spacing: 0.02em; }
+  .lede { margin: 0; color: var(--ink); max-width: 46ch; text-wrap: balance; }
+  /* the measured accuracy (1.6.11): a quiet pill under the motto, a link to how it is measured */
+  .score { margin: -4px 0 12px; font-size: 0.85rem; }
+  .score a { display: inline-flex; align-items: center; gap: 8px; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); color: var(--ink); text-decoration: none; }
+  .score strong { font-weight: 600; color: var(--lapis); }
+  .score-how { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; }
+  .privacy { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; }
+  footer a { color: var(--lapis); }
+
+  /* icon buttons: a round pill, the icon in the text colour, a 44px target */
+  .icon-btn {
+    flex: none; display: inline-grid; place-items: center;
+    width: 44px; height: 44px; padding: 0; border: 0; border-radius: 999px;
+    background: var(--surface-2); color: var(--ink); cursor: pointer;
+    transition: transform .12s, opacity .15s;
+  }
+  .icon-btn:active { transform: scale(.94); }
+  .icon-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .icon-btn-small { background: transparent; color: var(--muted); }
+  .icon-btn-small:hover { color: var(--ink); background: var(--surface-2); }
+  .icon { display: block; }
+
+  /* the sheet */
+  .sheet {
+    background: var(--paper);
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    box-shadow: var(--shadow);
+    padding: 18px clamp(14px, 3.4vw, 28px) 22px;
+    display: grid;
+    gap: 14px;
+    min-width: 0;
+  }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: space-between; }
+  .summary { margin: 0; font-weight: 450; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+  .key { display: inline-flex; gap: 6px; align-items: center; font-size: 0.85rem; color: var(--muted); font-weight: 400; }
+  .swatch { width: 22px; height: 12px; border-radius: 3px 6px 4px 5px; }
+  .swatch-red { background: var(--hl-red-strong); }
+  .swatch-yellow { background: var(--hl-yellow-strong); }
+  .swatch-blue { background: var(--hl-blue-strong); }
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .toolbar .btn { min-height: 44px; }
+  /* a phone: «درست‌کن» and the five icons on one row */
+  @media (max-width: 430px) {
+    .bar { justify-content: stretch; }
+    .toolbar { flex-wrap: nowrap; gap: 4px; width: 100%; justify-content: space-between; }
+    .toolbar .btn { padding: var(--pill-shift) 14px 0; flex: 1 1 auto; max-width: 120px; }
+  }
+  /* 1.7.1: a text with nothing to mark says so in a short green box, as the automatic fixes' notice */
+  .summary.clean {
+    flex: 1 1 100%; gap: 8px; padding: 8px 10px 8px 8px; border-radius: 14px; background: var(--ok-soft); color: var(--ok);
+    border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); font-weight: 500;
+  }
+  .summary.clean .autofix-icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--paper); }
+  .summary:empty { display: none; }
+  .status-row { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; min-height: 1.4em; }
+  .status { color: var(--ok); font-size: 0.85rem; margin: 0; }
+  /* 1.6.15: the notice of an automatic batch, at the top of the sheet (the owner: «تو چشم باشه»); stays until the next edit */
+  .autofix {
+    order: -1; flex: 1 1 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
+    padding: 8px 10px 8px 8px; border-radius: 14px; background: var(--ok-soft); color: var(--ok);
+    border: 1px solid color-mix(in srgb, var(--ok) 30%, transparent); font-weight: 500;
+  }
+  .autofix[hidden] { display: none; }
+  /* 1.6.16: loading the rules and the lexicon (≈9 MB raw, 2 MB over the wire): the editor is veiled and a bar with a
+     percentage sits on it (the owner); shown only after a moment (a cached visit never sees it), fades when ready. The
+     veil lets every tap through: typing and pasting work meanwhile, and are checked once ready */
+  .loading {
+    position: absolute; inset: -4px; z-index: 2; display: grid; place-items: center; pointer-events: none;
+    background: color-mix(in srgb, var(--paper) 62%, transparent); border-radius: 12px;
+    opacity: 1; transition: opacity .35s ease;
+  }
+  .loading[hidden] { display: none; }
+  .loading.fade { opacity: 0; }
+  .loading-card {
+    width: min(320px, 86%); display: grid; gap: 8px; padding: 12px 16px 14px; border-radius: 14px;
+    background: var(--paper); border: 1px solid var(--line); box-shadow: var(--shadow); color: var(--ink); font-size: 0.9rem; text-align: center;
+  }
+  .loading-track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; position: relative; }
+  .loading-bar { position: absolute; inset: 0; background: var(--lapis); transform-origin: right center; transform: scaleX(0); transition: transform .25s ease-out; border-radius: 3px; }
+  .loading.indeterminate .loading-bar { inset: 0 auto 0 0; width: 35%; transform: none; animation: loading-slide 1.3s ease-in-out infinite; }
+  @keyframes loading-slide { from { right: -35%; left: auto; } to { right: 100%; left: auto; } }
+  @media (prefers-reduced-motion: reduce) { .loading, .loading-bar { transition: none; } .loading.indeterminate .loading-bar { animation-duration: 3s; } }
+  .autofix .autofix-icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--paper); }
+  .autofix .autofix-text { flex: 1 1 auto; min-width: 0; }
+  .autofix .autofix-text strong { font-weight: 800; font-size: 1.1em; }
+  .autofix .btn { flex: none; color: var(--ok); border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--paper); }
+  .link-btn {
+    font: inherit; color: var(--lapis); background: none; border: 0; padding: 0; cursor: pointer;
+    text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px;
+  }
+  .link-btn:hover { text-decoration-color: currentColor; }
+  .changes { font-size: 0.85rem; color: var(--muted); margin-top: -6px; }
+  .changes summary { cursor: pointer; color: var(--ink); }
+  .changes ol { margin: 6px 0 0; padding-inline-start: 1.4em; columns: 2 220px; column-gap: 24px; }
+  .changes li { break-inside: avoid; }
+
+  /* the editor: the text itself is editable, and the marks are painted on its own words
+     (::highlight), so they cannot drift off them */
+  .editor-head { display: flex; justify-content: flex-start; align-items: center; gap: 4px 18px; flex-wrap: wrap; margin: -8px 0 -10px; }
+  .auto-toggle[hidden] { display: none; }
+  .auto-toggle { display: inline-flex; gap: 6px; align-items: center; min-height: 32px; font-size: 0.85rem; color: var(--muted); cursor: pointer; user-select: none; }
+  .auto-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--lapis); flex: none; }
+  .editor { position: relative; }
+  .text {
+    min-height: 12em;
+    margin: 0;
+    padding: 6px 2px;
+    font-family: var(--font);
+    font-size: 1.3rem;
+    font-weight: 350;
+    line-height: 2.3;
+    white-space: pre-wrap;
+    /* «anywhere», not «break-word» (1.6.9): a long address or a run of «____» in the text would otherwise widen
+       the box past the screen and shift the whole page sideways on a phone */
+    overflow-wrap: anywhere;
+    direction: rtl;
+    /* always right to left (1.6.5): «plaintext» (1.5.2) let an empty line or a line starting with a Latin
+       word run left to right; the iPhone tap past a line's end is put right in app.ts (fixTapCaret) */
+    unicode-bidi: isolate;
+    text-align: right;
+    color: var(--ink);
+    caret-color: var(--lapis);
+    outline: none;
+    -webkit-user-modify: read-write-plaintext-only;
+  }
+  /* a final line break needs something after it to take up a line */
+  .text::after { content: "\200b"; }
+  .text.is-empty::before { content: attr(data-placeholder); color: var(--muted); pointer-events: none; }
+  .editor:focus-within { box-shadow: 0 2px 0 -1px var(--lapis); }
+  /* 1.6.20 (the owner): a faint tint and a solid line under the word, not a strong highlight */
+  /* the underline's distance is set on the box too (1.7.2): Safari ignores text-underline-offset inside ::highlight */
+  .text { text-decoration-skip-ink: none; text-underline-offset: 8px; }
+  .text::highlight(vb-red) { background-color: rgb(235 70 70 / 0.10); text-decoration: underline 2px rgb(220 55 55); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-yellow) { background-color: rgb(240 180 0 / 0.12); text-decoration: underline 2px rgb(225 160 0); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-blue) { background-color: rgb(95 115 255 / 0.10); text-decoration: underline 2px rgb(95 105 240); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-red-open) { background-color: rgb(235 70 70 / 0.22); text-decoration: underline 3px rgb(210 40 40); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-yellow-open) { background-color: rgb(240 180 0 / 0.26); text-decoration: underline 3px rgb(215 145 0); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-blue-open) { background-color: rgb(95 115 255 / 0.22); text-decoration: underline 3px rgb(75 85 230); text-underline-offset: 8px; color: inherit; }
+  .text::highlight(vb-zwnj) { text-decoration: underline 2px #5f6549; text-underline-offset: 12px; }
+  /* a note about the whole sentence («جملۀ بلند»): a dotted line under it, not a word's highlight */
+  .text::highlight(vb-sentence) { text-decoration: underline dotted 2px rgb(50 120 240 / 0.7); text-underline-offset: 9px; }
+  .text::highlight(vb-sentence-open) { text-decoration: underline dotted 3px rgb(50 120 240); text-underline-offset: 9px; background-color: rgb(70 140 255 / 0.1); }
+  :root[data-theme="dark"] .text::highlight(vb-red) { background-color: rgb(255 95 95 / 0.14); text-decoration-color: rgb(255 110 110); }
+  :root[data-theme="dark"] .text::highlight(vb-yellow) { background-color: rgb(255 205 50 / 0.14); text-decoration-color: rgb(250 200 60); }
+  :root[data-theme="dark"] .text::highlight(vb-red-open) { background-color: rgb(255 95 95 / 0.28); text-decoration-color: rgb(255 125 125); }
+  :root[data-theme="dark"] .text::highlight(vb-yellow-open) { background-color: rgb(255 205 50 / 0.28); text-decoration-color: rgb(255 210 80); }
+  :root[data-theme="dark"] .text::highlight(vb-blue) { background-color: rgb(120 150 255 / 0.15); text-decoration-color: rgb(140 160 255); }
+  :root[data-theme="dark"] .text::highlight(vb-blue-open) { background-color: rgb(120 150 255 / 0.3); text-decoration-color: rgb(160 178 255); }
+  :root[data-theme="dark"] .text::highlight(vb-zwnj) { text-decoration-color: #b3b996; }
+  :root[data-theme="dark"] .text::highlight(vb-sentence) { text-decoration-color: rgb(110 165 255 / 0.75); }
+  :root[data-theme="dark"] .text::highlight(vb-sentence-open) { text-decoration-color: rgb(110 165 255); background-color: rgb(110 165 255 / 0.12); }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .text::highlight(vb-red) { background-color: rgb(255 95 95 / 0.14); text-decoration-color: rgb(255 110 110); }
+    :root:not([data-theme="light"]) .text::highlight(vb-yellow) { background-color: rgb(255 205 50 / 0.14); text-decoration-color: rgb(250 200 60); }
+    :root:not([data-theme="light"]) .text::highlight(vb-red-open) { background-color: rgb(255 95 95 / 0.28); text-decoration-color: rgb(255 125 125); }
+    :root:not([data-theme="light"]) .text::highlight(vb-yellow-open) { background-color: rgb(255 205 50 / 0.28); text-decoration-color: rgb(255 210 80); }
+    :root:not([data-theme="light"]) .text::highlight(vb-blue) { background-color: rgb(120 150 255 / 0.15); text-decoration-color: rgb(140 160 255); }
+    :root:not([data-theme="light"]) .text::highlight(vb-blue-open) { background-color: rgb(120 150 255 / 0.3); text-decoration-color: rgb(160 178 255); }
+    :root:not([data-theme="light"]) .text::highlight(vb-sentence) { text-decoration-color: rgb(110 165 255 / 0.75); }
+    :root:not([data-theme="light"]) .text::highlight(vb-sentence-open) { text-decoration-color: rgb(110 165 255); background-color: rgb(110 165 255 / 0.12); }
+  }
+  .zw { position: relative; }
+  .zw::after {
+    content: ""; position: absolute; top: 0.45em; bottom: 0.45em; inset-inline-start: -1px;
+    width: 2px; border-radius: 1px; background: var(--lapis);
+  }
+
+  /* settings: one setting per row, its name on the right and its control on the left; on a
+     wide screen two columns, never a name apart from its control */
+  .options {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 4px 28px;
+    font-size: 0.9rem; color: var(--ink);
+    border-top: 1px solid var(--line); padding-top: 10px;
+  }
+  .opt { display: flex; gap: 12px; align-items: center; justify-content: space-between; min-height: 44px; min-width: 0; }
+  .opt > span { flex: 0 1 auto; }
+  .opt select { flex: 0 1 auto; min-width: 0; max-width: 62%; }
+  .opt-check { justify-content: flex-start; gap: 10px; cursor: pointer; }
+  .opt-group { min-width: 0; }
+  .opt-help { margin: 0 0 6px; font-size: 0.8rem; line-height: 1.7; color: var(--muted); overflow-wrap: break-word; }
+  .opt-check input { width: 20px; height: 20px; margin: 0; accent-color: var(--lapis); flex: none; }
+  select {
+    font: inherit; color: var(--ink); background: var(--paper);
+    border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; min-height: 36px;
+  }
+  .style-rules { font-size: 0.85rem; color: var(--muted); }
+  .style-rules summary { cursor: pointer; color: var(--ink); font-weight: 450; }
+  .style-hint { font-weight: 400; color: var(--muted); font-size: 0.78rem; margin-inline-start: 6px; }
+  .style-note { margin: 8px 0; font-size: 0.8rem; }
+  .style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 6px 14px; }
+  .style-grid label { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; color: var(--ink); }
+  .style-grid small { color: var(--muted); font-size: 0.75rem; }
+
+  .btn {
+    font: inherit; font-weight: 450;
+    border: 0; background: var(--lapis); color: var(--bg);
+    border-radius: 999px; min-height: 40px; padding: var(--pill-shift) 18px 0; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center; gap: 4px; line-height: 1;
+    transition: transform .12s, opacity .15s;
+  }
+  .btn:active { transform: scale(.97); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-quiet { background: var(--surface-2); color: var(--ink); }
+  .btn-small { min-height: 30px; padding: var(--pill-shift) 12px 0; font-size: 0.85rem; }
+  .btn-report { margin-inline-start: auto; background: transparent; color: var(--muted); font-weight: 350; }
+  .btn-report:hover { color: var(--judge); background: var(--surface-2); }
+  textarea:focus-visible, select:focus-visible, button:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible {
+    outline: 2px solid var(--lapis); outline-offset: 2px;
+  }
+
+  /* the note that opens on a marked word */
+  .pop[hidden] { display: none; }
+  .pop {
+    position: absolute;
+    z-index: 20;
+    width: min(400px, calc(100vw - 24px));
+    background: var(--paper);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-pop);
+    padding: 12px 14px 14px;
+    display: grid;
+    gap: 10px;
+  }
+  .pop::before {
+    content: ""; position: absolute; width: 12px; height: 12px;
+    background: var(--paper); border: 1px solid var(--line); border-width: 1px 0 0 1px;
+    transform: rotate(45deg);
+    top: -7px; left: var(--arrow-x, 50%); margin-left: -6px;
+  }
+  .pop.above::before { top: auto; bottom: -7px; border-width: 0 1px 1px 0; }
+  .pop-nav { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; color: var(--muted); }
+  .pop-nav .grow { flex: 1; }
+  .pop-nav button {
+    font: inherit; color: var(--lapis); background: transparent; border: 1px solid var(--line);
+    border-radius: 999px; padding: calc(0.25em + var(--pill-shift)) 10px calc(0.25em - var(--pill-shift)); cursor: pointer; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .pop-nav button:disabled { opacity: 0.4; cursor: default; }
+  .pop-close { border: 0 !important; font-size: 1.1rem !important; color: var(--muted) !important; }
+
+  .issue { position: relative; display: grid; gap: 4px; padding-top: 2px; }
+  .issue + .issue { border-top: 1px solid var(--line); padding-top: 10px; }
+  .issue.has-confidence .issue-head { padding-inline-end: 96px; min-height: 30px; }
+  .issue.has-note .issue-head { padding-inline-end: 132px; min-height: 30px; }
+  .confidence { position: absolute; top: 2px; inset-inline-end: 0; display: grid; justify-items: center; gap: 2px; }
+  .issue + .issue .confidence { top: 10px; }
+  .confidence-label { font-size: 0.66rem; color: var(--muted); line-height: 1.2; white-space: nowrap; }
+  .confidence-none { width: 120px; text-align: center; }
+  .confidence-why { font-size: 0.66rem; line-height: 1.35; color: var(--muted); border: 1px dashed var(--line); border-radius: 6px; padding: 1px 6px; }
+  .dots { display: flex; gap: 3px; direction: ltr; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--line); background: transparent; }
+  .issue-head { display: flex; gap: 6px; flex-wrap: wrap; }
+  /*
+   * Pills and buttons: the label centred in its box both ways (1.5.2). Kahroba's ascent is much
+   * taller than its descent, so a normal line box leaves the letters high: the box is a flexbox with
+   * line-height 1 and a little more padding on top than below (--pill-shift).
+   */
+  :root { --pill-shift: 0.12em; }
+  .chip {
+    font-size: 0.72rem; font-weight: 450; color: var(--lapis); background: var(--lapis-soft); border-radius: 999px;
+    display: inline-flex; align-items: center; justify-content: center; line-height: 1;
+    padding: calc(0.3em + var(--pill-shift)) 0.75em calc(0.3em - var(--pill-shift)); min-height: 1.9em; box-sizing: border-box;
+  }
+  .chip-judge { color: var(--judge); background: var(--judge-soft); }
+  .chip-style { color: var(--ok); background: var(--bg); border: 1px solid var(--line); }
+  .chip-advice { color: var(--advice); background: var(--advice-soft); }
+  .change { margin: 0; font-size: 1.15rem; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; overflow-wrap: anywhere; min-width: 0; }
+  .change-words { font-size: 0.85rem; }
+  .from { text-decoration: line-through; text-decoration-color: var(--muted); color: var(--muted); }
+  .issue-judge .from, .no-fix .from { text-decoration: none; color: var(--ink); }
+  .to { font-weight: 500; color: var(--ok); }
+  .arrow { color: var(--muted); }
+  .msg { margin: 0; font-size: 0.92rem; }
+  .source { margin: 0; font-size: 0.76rem; color: var(--muted); }
+  .cite-link { color: var(--muted); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+  .cite-link:hover, .cite-link:focus-visible { color: var(--lapis); text-decoration-color: currentColor; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 2px; }
+  .btn-edit, .btn-all { display: inline-flex; gap: 4px; align-items: center; }
+  .btn-edit .icon, .btn-all .icon { width: 16px; height: 16px; }
+  .btn-all[aria-pressed="true"] { background: var(--lapis-soft); color: var(--lapis); box-shadow: inset 0 0 0 1px var(--lapis); }
+  /* «کل متن محاوره‌ای است؟» on a colloquial card (1.6.2) */
+  .ask { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.85rem; color: var(--ink); background: var(--advice-soft); border-radius: 12px; padding: 6px 10px; }
+  .ask-q { display: inline-flex; gap: 4px; align-items: center; margin-inline-end: auto; }
+  .ask-q .icon { width: 16px; height: 16px; color: var(--advice); }
+  /* «همۀ عددها» (1.6.6): the question opens in the card when the button is tapped */
+  .ask[hidden] { display: none; }
+  .btn-all[aria-expanded="true"] { background: var(--lapis-soft); color: var(--lapis); box-shadow: inset 0 0 0 1px var(--lapis); }
+  .or { color: var(--muted); font-weight: 350; font-size: 0.9rem; }
+
+  footer { color: var(--muted); font-size: 0.95rem; }
+  .foot { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; }
+  .foot a { text-decoration: none; font-weight: 450; }
+  .foot .ver { font-size: 0.85rem; }
+  .foot-end { display: inline-flex; gap: 4px; align-items: center; }
+  .foot .reports-panel { flex-basis: 100%; }
+
+  .report-dialog {
+    width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 48px);
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: var(--paper); color: var(--ink); padding: 18px; direction: rtl; font-family: var(--font);
+  }
+  .report-dialog::backdrop { background: rgb(26 28 21 / 0.45); }
+  .report-dialog h2 { margin: 0 0 6px; font-size: 1.1rem; }
+  .report-dialog form { display: grid; gap: 10px; }
+  .report-intro, .report-note { margin: 0; font-size: 0.85rem; color: var(--muted); }
+  .report-preview {
+    margin: 0; padding: 10px 12px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line);
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 0.9rem;
+  }
+  .report-preview dt { color: var(--muted); }
+  .report-preview dd { margin: 0; overflow-wrap: anywhere; }
+  .report-dialog label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+  .report-dialog textarea {
+    min-height: 72px; font: inherit; font-size: 1rem; line-height: 1.8; color: var(--ink);
+    background: var(--bg); border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px;
+  }
+  .report-result { margin: 0; font-size: 0.85rem; color: var(--judge); min-height: 1.2em; }
+  .reports-panel { border-top: 1px solid var(--line); padding-top: 10px; }
+  .reports-panel summary { cursor: pointer; color: var(--ink); font-weight: 450; }
+  .reports-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  .report-item { border: 1px solid var(--line); border-radius: 14px; padding: 8px 12px; background: var(--paper); }
+  .report-item p { margin: 0 0 4px; }
+  .report-head { font-weight: 500; color: var(--ink); }
+  .report-context { color: var(--ink); }
+</style>
+
+<div class="wrap">
+  <header class="head">
+    <h1 class="brand"><span class="sr-only">واج‌بان، نگهبان سخن</span><svg class="logo" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 259.71 121.56"><g><g><path class="logo-mark" d="M61.31,52.68c-.9-2.65-2.13-5.62-3.69-8.89-1.56-3.27-3.51-7.12-5.86-11.54l10.04-12.17c1.39,4.04,2.51,8.04,3.38,12,.87,3.96,1.52,7.9,1.96,11.8.44,3.9.66,7.95.66,12.15,0,7.66-1.34,14.06-4.01,19.21-2.67,5.15-6.6,9.04-11.77,11.66-5.17,2.62-11.61,3.92-19.3,3.92-7.04,0-13-1.16-17.89-3.49-4.89-2.33-8.58-5.69-11.08-10.1-2.5-4.41-3.75-9.88-3.75-16.42,0-2.81.13-5.68.4-8.63.27-2.94.71-6.22,1.33-9.84.61-3.61,1.4-7.79,2.37-12.52l4.1,1.04c-.73,3.58-1.31,6.61-1.73,9.09-.42,2.48-.76,4.58-1.01,6.29-.25,1.71-.42,3.21-.52,4.5-.1,1.29-.14,2.45-.14,3.49,0,3.62,1.06,6.66,3.17,9.15,2.11,2.48,5.28,4.32,9.49,5.51,4.21,1.19,9.55,1.79,16.01,1.79,3.62,0,7.05-.23,10.3-.69,3.25-.46,6.2-1.16,8.86-2.11,2.65-.94,4.9-2.03,6.75-3.26,1.85-1.23,3.19-2.6,4.04-4.1-.5-2.58-1.2-5.19-2.11-7.85Z"/><path class="logo-mark" d="M123.1,55.05c-.27-2.73-.66-5.58-1.18-8.54-.52-2.96-1.16-5.89-1.93-8.77l-10.27,9.92c1.81,3.5,3.34,7.13,4.59,10.88,1.25,3.75,2.07,7.28,2.45,10.59-1.42.46-3.01.86-4.76,1.18-1.75.33-3.85.54-6.29.63-2.44.1-5.43.14-8.97.14h-.06c-3.73,0-6.71-.43-8.94-1.3-2.23-.87-3.79-2.3-4.67-4.3-.89-2-1.23-4.69-1.04-8.08L84.73.35l-14.25,8.48,4.33,54.41c.5,6.54,1.59,11.85,3.26,15.92,1.67,4.08,4.02,7.04,7.04,8.89,3.02,1.85,6.88,2.77,11.57,2.77h2.54c5.35,0,9.83-1.05,13.44-3.14,3.62-2.1,6.33-5.24,8.14-9.43,1.81-4.19,2.71-9.35,2.71-15.46,0-2.42-.14-5-.4-7.73Z"/><path class="logo-mark" d="M135.07,65.65c2.5,2.39,6.07,4.23,10.7,5.5,4.63,1.28,10.22,1.92,16.76,1.92,3.23,0,6.48-.13,9.75-.38,3.27-.26,6.43-.68,9.49-1.26,3.06-.58,5.8-1.22,8.22-1.92l1.21,2.96-20.43,16.81c-1.5.55-2.97.94-4.41,1.18s-2.91.36-4.41.36c-7.23,0-13.54-1.2-18.92-3.61-5.39-2.41-9.54-5.84-12.46-10.3-2.92-4.45-4.39-9.68-4.39-15.66,0-4.24.86-8.26,2.57-12.08,1.71-3.81,4.27-7.45,7.67-10.9,3.4-3.45,7.67-6.69,12.81-9.72,5.14-3.03,11.07-5.82,17.8-8.38-1.58-.36-2.99-.67-4.24-.93-1.25-.25-2.52-.56-3.81-.9-1.29-.35-2.8-.76-4.53-1.23-2.54-.77-4.72-1.37-6.55-1.81-1.83-.44-3.36-.77-4.59-.99-1.23-.22-2.31-.33-3.23-.33-2.27,0-4.1.61-5.48,1.83-1.38,1.22-2.73,3.53-4.04,6.93l-3.23-.99c1.46-4.93,3.03-8.98,4.7-12.16,1.67-3.18,3.55-5.51,5.63-7.01,2.08-1.5,4.42-2.25,7.04-2.25.88,0,1.92.11,3.12.33,1.19.22,2.68.59,4.47,1.12,1.79.53,4.07,1.23,6.84,2.11,3.65,1.2,6.88,2.22,9.67,3.04,2.79.82,5.35,1.46,7.67,1.92,2.33.46,4.55.79,6.66.99,2.12.2,4.33.3,6.64.3l-5.48,14.9c-6.85,1.57-13.05,3.28-18.61,5.12-5.56,1.84-10.47,3.81-14.74,5.89-4.27,2.08-7.87,4.25-10.79,6.52-2.92,2.26-5.13,4.59-6.61,6.98-1.48,2.39-2.22,4.87-2.22,7.42,0,3.4,1.25,6.29,3.75,8.68ZM165.4,48.43c1.44,1.13,2.8,2.32,4.07,3.56l-6.92,8.76c-1.46-1.31-2.9-2.52-4.33-3.61-1.42-1.1-2.88-2.15-4.38-3.18l6.92-8.87c1.65,1.1,3.2,2.21,4.64,3.34Z"/><path class="logo-mark" d="M207.92.06l-1.15,84.01-9.17,6.75-3.69-82.28L207.92.06Z"/><path class="logo-mark" d="M244.7,57.96c-3.08.94-6.42,1.41-10.04,1.41s-6.98-.61-9.64-1.82c-2.65-1.21-4.69-2.99-6.12-5.34-1.42-2.35-2.13-5.33-2.13-8.94s.32-7.05.95-10.41c.63-3.37,1.52-6.5,2.65-9.4,1.13-2.9,2.5-5.47,4.1-7.7,1.6-2.23,3.41-3.96,5.45-5.19,2.04-1.23,4.19-1.85,6.46-1.85,2.77,0,5.35.81,7.73,2.42,2.38,1.62,4.55,3.87,6.49,6.75,1.94,2.89,3.61,6.22,4.99,10.01,1.38,3.79,2.41,7.82,3.09,12.09.67,4.27,1.01,8.6,1.01,12.98s-.36,8.72-1.07,12.67c-.71,3.94-1.77,7.44-3.17,10.5-1.41,3.06-3.23,5.68-5.48,7.88-2.25,2.19-4.92,3.87-7.99,5.02-3.08,1.15-6.66,1.75-10.73,1.79l-20.66-6.4,1.67-6.64c4.35.54,8.44.58,12.29.12,3.85-.46,7.45-1.28,10.82-2.45,3.37-1.17,6.53-2.62,9.49-4.33,2.96-1.71,5.88-3.49,8.77-5.34-.12-1.62-.29-3.47-.52-5.57-.23-2.1-.48-4.18-.75-6.26-2.04,1.73-4.6,3.07-7.67,4.01ZM246.41,30.47c-1.63-2.69-3.49-4.74-5.57-6.15-2.08-1.4-4.42-2.11-7.04-2.11s-4.7.67-6.61,2.02c-1.9,1.35-3.4,3.09-4.5,5.22-1.1,2.13-1.64,4.45-1.64,6.95,0,1.19.49,2.2,1.47,3.03.98.83,2.47,1.43,4.47,1.82,2,.39,4.35.58,7.04.58,1.69,0,3.5-.06,5.42-.17,1.92-.12,3.82-.29,5.68-.52,1.87-.23,3.61-.5,5.22-.81-1-3.88-2.32-7.17-3.95-9.87Z"/><path class="logo-mark" d="M37.56,4.74c1.91,1.59,3.73,3.3,5.44,5.11l-9.27,12.36c-1.96-1.91-3.89-3.64-5.77-5.19-1.89-1.54-3.86-3.05-5.92-4.52L31.39,0c2.21,1.57,4.27,3.15,6.18,4.74Z"/><path class="logo-mark" d="M105.34,103.93c1.91,1.59,3.73,3.3,5.44,5.11l-9.27,12.36c-1.96-1.91-3.89-3.64-5.77-5.19-1.89-1.54-3.86-3.05-5.92-4.52l9.34-12.5c2.21,1.57,4.27,3.15,6.18,4.74Z"/><g><path class="logo-tag" d="M130.24,108.85l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path class="logo-tag" d="M154.91,102.32l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path class="logo-tag" d="M179.72,107.37c-.07-.45-.16-.88-.26-1.3l-2.34,1.51c.18.49.35.96.49,1.43.14.47.26.91.36,1.33s.17.82.21,1.2c-.27.1-.56.17-.87.23-.31.05-.63.08-.95.08-.43,0-.82-.06-1.15-.17-.34-.11-.71-.31-1.12-.6.09-.27.17-.54.25-.81.07-.27.14-.55.2-.84.06-.29.11-.6.16-.93l-2.01-.33c-.18.89-.4,1.61-.63,2.15-.24.54-.52.93-.85,1.16-.33.24-.72.36-1.18.36-.32,0-.63-.06-.95-.18-.32-.12-.61-.3-.88-.54.15-.4.27-.84.38-1.32s.22-1.07.32-1.77l-1.97-.32c-.21.93-.39,1.67-.54,2.21-.15.54-.33.94-.52,1.19-.2.25-.45.42-.76.49-.31.07-.72.11-1.22.11h-.69c-.69,0-1.25-.03-1.68-.09-.43-.06-.76-.17-1-.33-.24-.16-.43-.4-.57-.72.32-.16.65-.3.99-.41.35-.12.7-.2,1.06-.24l.63-2.95c-.75,0-1.47-.07-2.19-.2s-1.41-.32-2.1-.55c-.69-.23-1.37-.48-2.04-.75-.49-.18-.92-.35-1.29-.49s-.72-.25-1.03-.33-.6-.12-.88-.12c-.6,0-1.12.2-1.57.6-.45.4-.83.92-1.14,1.56-.31.64-.55,1.32-.71,2.04l1.6.55c.12-.4.25-.74.39-1.03.13-.28.3-.51.51-.67s.48-.24.81-.24c.27,0,.56.04.87.12.31.08.64.17.98.29.34.12.72.25,1.14.39.21.08.41.17.6.24.19.08.39.15.61.22s.41.13.61.18c.2.05.38.1.55.15-.63.38-1.22.71-1.78,1.01-.55.3-1.08.56-1.57.79-.5.23-.97.42-1.41.57-.45.15-.89.25-1.33.32-.44.07-.89.1-1.34.1h-10.03c-.56,0-1.05-.03-1.46-.09-.41-.06-.77-.16-1.06-.28-.29-.13-.53-.29-.72-.49-.18-.2-.32-.44-.41-.73l-1.13-3.52-2.46,2.31c.48,1.08.87,2.02,1.16,2.84.29.82.51,1.55.65,2.19s.21,1.24.21,1.82c-.17.23-.42.44-.76.62-.33.18-.73.35-1.2.49-.46.14-.97.24-1.52.32-.55.07-1.12.11-1.72.11-1.07,0-1.96-.11-2.66-.33s-1.23-.57-1.58-1.03-.52-1.05-.52-1.78c0-.28,0-.56.02-.82.01-.26.04-.57.09-.91.05-.35.11-.78.21-1.32.09-.53.21-1.23.36-2.09l-1.98-.39c-.22,1.08-.39,1.98-.52,2.72-.13.73-.22,1.38-.27,1.95-.05.57-.08,1.13-.08,1.7,0,1.21.27,2.25.82,3.11.55.86,1.33,1.52,2.35,1.98s2.24.7,3.64.7c1.17,0,2.2-.16,3.1-.48.9-.32,1.65-.79,2.25-1.41.6-.62,1.06-1.38,1.38-2.27.32-.89.47-1.93.45-3.1.3.36.62.66.95.88.33.23.7.39,1.1.5.4.1.84.16,1.32.16h9.02c.87,0,1.66-.08,2.38-.23.72-.15,1.37-.35,1.96-.6s1.14-.53,1.65-.86,1.03-.68,1.53-1.06c.19-.13.38-.26.55-.4s.34-.26.48-.37c.15.58.35,1.08.59,1.52.24.44.54.81.9,1.1.36.3.79.52,1.3.67.51.15,1.11.23,1.8.23h.83c.72,0,1.36-.14,1.93-.42s1.02-.7,1.38-1.26c.38.61.81,1.07,1.31,1.37.5.3,1.07.44,1.71.44.68,0,1.29-.16,1.83-.48.53-.32.96-.77,1.29-1.36.38.62.84,1.07,1.36,1.38.52.3,1.11.46,1.76.46.75,0,1.39-.2,1.91-.59.52-.4.92-.97,1.18-1.74.26-.76.4-1.7.4-2.81,0-.42-.02-.86-.05-1.3-.03-.45-.09-.89-.16-1.34Z"/><path class="logo-tag" d="M200.4,108.82c-.21-.86-.47-1.69-.79-2.51l-2.45,2.31c.45.99.83,1.9,1.14,2.72.3.82.53,1.57.67,2.26.14.69.22,1.32.24,1.89-.16.22-.41.42-.73.61-.33.19-.73.35-1.19.48-.47.13-.98.24-1.54.32s-1.14.12-1.73.12c-1.08,0-1.98-.11-2.67-.32s-1.22-.56-1.57-1.03c-.35-.47-.52-1.06-.52-1.79,0-.29,0-.57.02-.82s.04-.55.09-.9c.05-.35.11-.78.21-1.32.09-.53.21-1.23.36-2.1l-1.98-.39c-.21,1.07-.38,1.98-.51,2.72-.13.74-.22,1.4-.28,1.97s-.08,1.13-.08,1.7c0,1.2.27,2.23.82,3.09.55.86,1.33,1.52,2.35,1.98s2.23.69,3.63.69c1.57,0,2.88-.26,3.95-.78s1.87-1.28,2.42-2.28.83-2.21.83-3.62c0-.78-.06-1.6-.17-2.44-.11-.84-.28-1.69-.49-2.55Z"/><path class="logo-tag" d="M193.8,108.27l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/><path class="logo-tag" d="M218.02,117.29l-1.66,1.78c.28.25.56.51.83.79s.54.59.82.93l1.67-1.78c-.24-.3-.49-.6-.77-.89-.27-.29-.57-.57-.89-.83Z"/><polygon class="logo-tag" points="247.38 94.8 239.14 96.98 238.92 98.42 247.18 96.24 247.38 94.8"/><path class="logo-tag" d="M255.53,108.39c-.05-.5-.13-1.04-.22-1.6s-.21-1.12-.35-1.67l-2.26,1.81c.27.74.49,1.5.67,2.25.18.76.28,1.46.31,2.12-.3.08-.62.16-.97.21-.35.06-.71.1-1.09.13-.38.03-.8.04-1.25.04h-.25c-.6,0-1.1-.05-1.49-.14-.4-.1-.76-.28-1.08-.54-.32-.26-.65-.64-.99-1.11-.34-.48-.75-1.1-1.22-1.88-.56-.92-1.07-1.7-1.53-2.34s-.93-1.2-1.41-1.71c-.48-.5-1.03-1.01-1.63-1.53l7.24-1.45.33-3.07-9.62,2.43-.51,3.32c.64.55,1.22,1.07,1.74,1.59.52.51,1,1.03,1.43,1.55.43.52.84,1.07,1.22,1.65.38.58.75,1.22,1.11,1.89-.24.35-.52.62-.85.81-.33.2-.77.33-1.31.41s-1.24.12-2.1.12h-1.68c-.55,0-1.1.15-1.65.46s-1.09.72-1.59,1.25-.94,1.14-1.33,1.84-.68,1.45-.89,2.26c-.76-.48-1.38-.98-1.85-1.49-.47-.51-.83-1.06-1.08-1.65.85-.29,1.61-.65,2.28-1.07s1.23-.9,1.68-1.44.8-1.12,1.04-1.76.36-1.32.36-2.03c0-.63-.08-1.22-.24-1.78-.16-.55-.38-1.05-.66-1.48s-.6-.78-.96-1.03-.74-.37-1.14-.37c-.49,0-.97.15-1.43.44-.46.29-.89.7-1.29,1.22-.4.52-.75,1.12-1.07,1.82-.32.69-.57,1.45-.74,2.26-.18.82-.28,1.66-.3,2.54-.12,0-.22.01-.32.01h-.94c-.48,0-.91-.03-1.28-.1-.37-.07-.72-.19-1.04-.38-.33-.18-.67-.44-1.03-.77.03-.26.06-.52.1-.78.03-.26.07-.57.1-.91s.06-.75.09-1.21l-2.1-.07c-.05.87-.13,1.58-.24,2.13-.11.55-.31.99-.57,1.3-.27.31-.61.52-1.04.63-.43.11-.99.16-1.69.16h-8.33s0,0,0,0h0s-.01,0-.01,0c-.65,0-1.17-.07-1.55-.22s-.64-.39-.78-.74-.2-.83-.2-1.44l.29-11.86-2.8,1.7.53,10.49c.06,1.21.26,2.22.6,3.02.34.81.84,1.41,1.49,1.8s1.46.59,2.41.59h.01s0,0,0,0h8.33c.66,0,1.29-.1,1.89-.31.6-.21,1.12-.49,1.57-.85s.79-.8,1-1.3c.27.51.62.96,1.04,1.33.43.37.91.65,1.45.85.54.2,1.13.29,1.76.29h.01c.25,0,.49-.01.72-.03.23-.02.47-.05.74-.08.36,1.5,1.08,2.83,2.16,4s2.42,2.05,4.02,2.64l1.42-2.61c-.21-.09-.42-.2-.64-.32-.22-.12-.46-.26-.71-.4.25-.94.7-1.7,1.33-2.3.63-.6,1.35-.89,2.15-.89h2.63c.99,0,1.86-.1,2.61-.31s1.36-.53,1.83-.96c.47-.43.82-.96,1.03-1.59.32.48.67.91,1.03,1.28.36.37.76.67,1.18.9.42.23.88.4,1.37.51.5.11,1.05.17,1.65.17h.41c1.11,0,2.04-.19,2.77-.58.73-.38,1.28-.96,1.65-1.74.37-.78.56-1.75.56-2.93,0-.42-.03-.89-.08-1.39ZM228.78,111.55c.02-.73.08-1.41.2-2.03.12-.62.29-1.17.52-1.65.23-.48.5-.87.83-1.18.33-.31.69-.51,1.08-.61.32.07.6.24.84.51.24.27.43.62.57,1.03.14.41.21.88.21,1.4s-.14.93-.41,1.27c-.27.34-.72.61-1.33.8-.62.19-1.45.34-2.51.45Z"/><path class="logo-tag" d="M252.39,103.14l1.67-1.78c-.24-.3-.49-.6-.77-.89s-.57-.57-.89-.83l-1.66,1.78c.28.25.56.51.83.79.27.28.54.59.82.93Z"/></g></g></g></svg></h1>
+    <p class="score"><a href="/about#accuracy">دقت واج‌بان: <strong>{{ACCURACY}}٪</strong><span class="score-how">چطور سنجیدیم؟</span></a></p>
+    <p class="lede">اصلاح املا و نگارش متن فارسی بر پایۀ «دستور خطّ فارسی» فرهنگستان. متن را بنویسید یا بچسبانید و روی هر علامت بزنید تا توضیح و منبعش را ببینید.</p>
+    <p class="privacy">متن شما از این صفحه بیرون نمی‌رود.</p>
+  </header>
+
+  <main class="sheet" aria-label="ویرایشگر">
+    <div class="bar">
+      <p class="autofix" id="autofix" role="status" aria-live="polite" hidden><span class="autofix-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="autofix-text" id="autofix-text"></span><button type="button" class="btn btn-small" id="autofix-undo">بازگشت</button></p>
+      <p class="summary" id="summary" aria-live="polite">در حال بارگذاری قواعد…</p>
+      <div class="toolbar">
+        <button type="button" class="btn" id="apply-all" title="جایگزینی همۀ غلط‌های قطعی" aria-label="جایگزینی همۀ غلط‌های قطعی">درست‌کن</button>
+        <button type="button" class="icon-btn" id="review" title="مرور ایرادها" aria-label="مرور ایرادها"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h10M4 18h6"/><circle cx="17.5" cy="16.5" r="3"/><path d="M19.7 18.7L22 21"/></svg></button>
+        <button type="button" class="icon-btn" id="undo" title="بازگشت" aria-label="بازگشت" disabled><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 7l5 5-5 5"/><path d="M20 12H9a5 5 0 0 0 0 10h2"/></svg></button>
+        <button type="button" class="icon-btn" id="paste" title="چسباندن" aria-label="چسباندن"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/></svg></button>
+        <button type="button" class="icon-btn" id="copy" title="رونوشت" aria-label="رونوشت"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h2"/></svg></button>
+        <button type="button" class="icon-btn" id="clear" title="پاک کردن" aria-label="پاک کردن"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13"/><path d="M9 7V4h6v3"/></svg></button>
+      </div>
+    </div>
+    <div class="editor-head">
+      <label class="auto-toggle" title="اصلاح خودکار: ایرادهای تایپی (فاصله و نیم‌فاصلۀ اشتباه، «ی» و «ک» عربی، نویسه‌های نادیدنی، گیومه و ویرگول لاتین، تنوین جاافتاده) و غلط‌های همیشگی مثل «بخصوص»، «تاثیر» و «سئوال» بی‌پرسش درست می‌شوند؛ هر بار با «بازگشت» برمی‌گردد."><input type="checkbox" id="auto-fix" checked aria-label="اصلاح خودکار ایرادهای تایپی و غلط‌های همیشگی (فاصله، نیم‌فاصله، «ی» و «ک» عربی، نشانه‌های لاتین، «بخصوص»، «تاثیر»)؛ با «بازگشت» برمی‌گردد"><span>اصلاح خودکار</span></label>
+      <label class="auto-toggle" id="colloq-toggle" hidden title="کل متن محاوره‌ای است: واژه‌های محاوره‌ای («دیگه»، «می‌خوام»، «رو»، «اون») در همۀ متن درست شمرده می‌شوند و علامت نمی‌خورند. با پاک کردن متن فراموش می‌شود."><input type="checkbox" id="colloq" aria-label="کل متن محاوره‌ای است؛ واژه‌های محاوره‌ای علامت نمی‌خورند"><span>محاوره‌ای</span></label>
+    </div>
+    <div class="editor" id="editor">
+      <div id="text" class="text" dir="rtl" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="متن برای بررسی" data-placeholder="متن فارسی را اینجا بنویسید یا بچسبانید…"></div>
+      <div class="loading indeterminate" id="loading" aria-hidden="true" hidden><div class="loading-card" role="progressbar" aria-label="در حال آماده‌سازی واج‌بان"><span class="loading-text">در حال آماده‌سازی واج‌بان…</span><span class="loading-track"><span class="loading-bar" id="loading-bar"></span></span></div></div>
+    </div>
+    <div class="status-row">
+      <p class="status" id="status" role="status"></p>
+    </div>
+    <details class="changes" id="changes" hidden>
+      <summary>چه چیزهایی عوض شد</summary>
+      <ol></ol>
+    </details>
+    <div class="options">
+      <label class="opt opt-check"><input type="checkbox" id="show-zwnj"><span>نمایش نیم‌فاصله‌ها</span></label>
+      <div class="opt-group">
+        <label class="opt" title="«ها»ی جمع پیوسته («کتابها») یا جدا («کتاب‌ها»): فقط جاهای الزامی، پیشنهاد جدانویسی، یا همیشه جدا"><span>«ها»ی جمع</span>
+          <select id="plural-mode" aria-describedby="plural-help">
+            <option value="required-only">فقط جاهای الزامی</option>
+            <option value="recommended" selected>پیشنهاد جدانویسی</option>
+            <option value="apart">همیشه جدا</option>
+          </select>
+        </label>
+        <p class="opt-help" id="plural-help" aria-live="polite"></p>
+      </div>
+    </div>
+    <details class="style-rules" id="style-rules">
+      <summary>ویرایش زبانی <span class="style-hint">پیشنهاد، و غلط‌های قطعی؛ در متن رسمی</span></summary>
+      <p class="style-note">بیشترشان توصیه‌های رایج ویراستاران‌اند، نه قاعدۀ دستور خط: آبی‌اند (پیشنهاد) و خودکار جایگزین نمی‌شوند. آنچه کتاب‌های ویرایش در هر بافتی غلط می‌دانند («با این وجود»، «مثمر ثمر») قرمز است و با «درست‌کن» درست می‌شود. هر کدام را می‌شود خاموش کرد.</p>
+      <div class="style-grid">
+        <label><input type="checkbox" data-rule="redundant-verbs" checked> فعل زائد <small>«می‌باشد»، «مورد بررسی قرار گرفت»</small></label>
+        <label><input type="checkbox" data-rule="arabic-plurals" checked> جمع عربی <small>«اساتید»، «مسئولین»، «اقشار»</small></label>
+        <label><input type="checkbox" data-rule="prepositions" checked> حرف اضافه <small>«جهت اطلاع»، «توسط» در مجهول</small></label>
+        <label><input type="checkbox" data-rule="calques" checked> ترجمه‌زدگی <small>«در رابطه با»، «به چالش کشیدن»، «آتش گشودن»</small></label>
+        <label><input type="checkbox" data-rule="redundancy" checked> حشو <small>«بازگشت مجدد»، «سایر … دیگر»، «در سن … سالگی»</small></label>
+        <label><input type="checkbox" data-rule="repeated-words" checked> تکرار <small>«را را»، «و و»</small></label>
+        <label><input type="checkbox" data-rule="long-sentences" checked> جملۀ بلند <small>بیش از ۴۰ کلمه، «که»ی پی‌درپی</small></label>
+        <label><input type="checkbox" data-rule="ra-placement" checked> جای «را» <small>«کتابی که خواندی را» ← «کتابی را که خواندی»</small></label>
+        <label><input type="checkbox" data-rule="comma-before-va" checked> ویرگول پیش از «و» <small>«رفتم، و گل بردم»</small></label>
+        <label><input type="checkbox" data-rule="word-choice" checked> واژه‌گزینی <small>«جنگ اول جهانی»، «قرون وسطی»، «درب»، «ضمناً»، «مربوطه»</small></label>
+        <label><input type="checkbox" data-rule="phrases" checked> تعبیر نادرست <small>«اگرچه … اما»، «آنچه که»، «با این وجود»، «غیرقابل انکار»، «فراری دادن»</small></label>
+      </div>
+    </details>
+  </main>
+
+  <footer class="foot">
+    <a href="/about">دربارۀ واج‌بان، منابع و مجوزها</a>
+    <span class="foot-end">
+      <span class="ver">نسخۀ {{VERSION}}</span>
+      <button type="button" class="icon-btn icon-btn-small" id="theme" title="حالت تیره/روشن" aria-label="حالت تیره/روشن"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
+    </span>
+    <details class="reports-panel" id="reports-panel" hidden>
+      <summary>گزارش‌های «پیشنهاد غلط» (<span id="reports-count">بارگذاری با باز کردن</span>)</summary>
+      <p>فقط شما و ویراستاران این صفحه این بخش را می‌بینید.</p>
+      <ol class="reports-list" id="reports-list"></ol>
+    </details>
+  </footer>
+
+  <dialog class="report-dialog" id="report-dialog" aria-labelledby="report-title">
+    <form method="dialog">
+      <h2 id="report-title">این پیشنهاد غلط است</h2>
+      <p class="report-intro">این گزارش به بهتر شدن قاعده‌ها کمک می‌کند. این‌ها فرستاده می‌شود:</p>
+      <dl class="report-preview" id="report-preview"></dl>
+      <label>چرا غلط است؟ شکل درست چیست؟ (اختیاری)
+        <textarea id="report-comment" maxlength="1000"></textarea>
+      </label>
+      <p class="report-note" id="report-note"></p>
+      <p class="report-result" id="report-result" role="status"></p>
+      <div class="toolbar">
+        <button type="submit" class="btn" id="report-send">فرستادن گزارش</button>
+        <button type="submit" class="btn btn-quiet" value="cancel" formnovalidate>انصراف</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+
+<div class="pop" id="popover" role="dialog" aria-label="توضیح ایراد" hidden></div>
+
+<script>
+  // 1.6.16: while app.js (≈5 MB raw, 1 MB over the wire) comes, the editor is veiled with a moving bar; app.ts lifts the
+  // veil after its first check (window.vajbanLoad.finish). app.js stays a plain deferred script: the browser compiles it
+  // while it downloads (counting its bytes with fetch made the first check about a second later). The veil shows only if
+  // app.js is still on its way after 300 ms: from the cache it never shows. The lexicon is not waited for.
+  (function () {
+    var L = (window.vajbanLoad = { done: false });
+    var box = document.getElementById("loading");
+    var timer = setTimeout(function () {
+      var e = performance.getEntriesByType && performance.getEntriesByType("resource").filter(function (r) { return /\/app\.js/.test(r.name); })[0];
+      if (!L.done && !(e && e.responseEnd > 0)) box.hidden = false;
+    }, 300);
+    L.finish = function () {
+      L.done = true; clearTimeout(timer);
+      if (box.hidden) return;
+      box.classList.add("fade"); setTimeout(function () { box.hidden = true; }, 400);
+    };
+    // 1.6.18: app.js did not load, or failed as it started: the veil goes and a line says so (it stayed for good)
+    L.fail = function () {
+      if (L.done) return;
+      L.finish();
+      var st = document.getElementById("status");
+      if (st) st.textContent = "واج‌بان بار نشد؛ صفحه را دوباره باز کنید.";
+    };
+    var fromApp = function (s) { return /\/app\.js(?:[?#]|$)/.test(s || ""); };
+    window.addEventListener("error", function (e) {
+      var t = e.target;
+      // a script that could not be fetched (capture: the error of an element does not bubble)
+      if (t && t.tagName === "SCRIPT" && fromApp(t.src)) L.fail();
+      // a script that threw while it ran
+      else if (fromApp(e.filename)) L.fail();
+    }, true);
+  })();
+</script>

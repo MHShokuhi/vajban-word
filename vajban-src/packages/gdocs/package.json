@@ -1,0 +1,11 @@
+{
+  "name": "vajban-gdocs",
+  "version": "1.14.4",
+  "private": true,
+  "description": "افزونهٔ واج‌بان برای گوگل داکس: کد Apps Script و موتوری که vajban.com به ستون کنار سند می‌دهد",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node --test test/*.test.mjs"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0"
+}

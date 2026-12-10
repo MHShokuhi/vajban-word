@@ -1,0 +1,71 @@
+{
+  "_": "The locked 100-text benchmark (private repo vajban-bench): only these aggregate numbers are published. Update after every release from results/<version>.json → overall: accuracy = 2·d·c/(d+c). From 1.16.0 blue cards (suggestions) are not counted.",
+  "texts": 100,
+  "words": 8859,
+  "errors": 1179,
+  "history": [
+    [
+      "1.6.6",
+      86.3,
+      91.4
+    ],
+    [
+      "1.6.7",
+      86.9,
+      91.6
+    ],
+    [
+      "1.6.8",
+      87.0,
+      91.6
+    ],
+    [
+      "1.6.9",
+      87.0,
+      91.6
+    ],
+    [
+      "1.6.10",
+      88.0,
+      91.4
+    ],
+    [
+      "1.6.11",
+      88.0,
+      91.4
+    ],
+    [
+      "1.6.17",
+      88.0,
+      91.3
+    ],
+    [
+      "1.14.0",
+      88.0,
+      89.1
+    ],
+    [
+      "1.15.0",
+      88.2,
+      89.1
+    ],
+    [
+      "1.16.0",
+      88.0,
+      96.8
+    ],
+    [
+      "1.17.0",
+      88.0,
+      96.4
+    ]
+  ],
+  "missed": {
+    "_": "What the site still misses, each a share of all the errors of the test (results/<version>.json: spans − detected per category, over gold_spans; «other» is the rest of 100 − detection).",
+    "version": "1.17.0",
+    "ezafe": 4.2,
+    "spacing": 2.6,
+    "zwnj": 2.5,
+    "other": 2.7
+  }
+}

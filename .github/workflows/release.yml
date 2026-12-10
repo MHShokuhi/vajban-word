@@ -1,0 +1,97 @@
+name: Release
+
+# Manual only (Actions -> Release -> Run workflow), so a small update never
+# makes a useless release. Bump vajban-word/VERSION first; the tag is v<version>.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # only the default branch may publish; a manual run on a feature branch is skipped
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Read the add-in version
+        id: version
+        shell: pwsh
+        run: |
+          $v = (Get-Content vajban-word/VERSION -Raw).Trim()
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "vajban-word/VERSION must look like 1.0.0, got '$v'" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          "tag=v$v" >> $env:GITHUB_OUTPUT
+
+      - name: Refuse to reuse an existing release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release view "$env:TAG" *> $null
+          if ($LASTEXITCODE -eq 0) { throw "release $env:TAG already exists: bump vajban-word/VERSION first" }
+          # the failed lookup leaves $LASTEXITCODE = 1, and the pwsh step exits with it
+          $LASTEXITCODE = 0
+          Write-Host "will create $env:TAG"
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+          cache-dependency-path: vajban-src/package-lock.json
+
+      - name: Office PIAs from NuGet
+        shell: pwsh
+        run: ./scripts/get-pias.ps1 -NoPause
+
+      - name: Build and test
+        shell: pwsh
+        run: ./vajban-word/build.ps1 -Test -NoPause
+
+      - name: Upstream web tests
+        shell: pwsh
+        working-directory: vajban-src
+        run: npm test -w packages/web
+
+      - name: Package
+        shell: pwsh
+        run: ./vajban-word/package.ps1 -NoPause
+
+      - name: Checksums and VirusTotal
+        shell: pwsh
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+        run: ./scripts/scan-virustotal.ps1 -FilePath vajban-word/release/vajban-word.zip -OutFile vt-notes.md -NoPause
+
+      - name: Create the GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $upstream = (Get-Content vajban-src/UPSTREAM.txt | Where-Object { $_ -match '^commit=' }) -replace '^commit=', ''
+          if (-not $upstream) { $upstream = 'unknown' }
+          $lines = @(
+            "vajban-word $env:VERSION - the offline Word add-in around the vajban Persian proofreader.",
+            "",
+            "Requires Word on Windows, .NET Framework 4.8 and the WebView2 runtime.",
+            "",
+            "Install: extract vajban-word.zip and run",
+            "    powershell -ExecutionPolicy Bypass -File install.ps1",
+            "or run .\vajban-word\install.ps1 from the repository.",
+            "",
+            "Word add-in: https://github.com/MHShokuhi/vajban-word (MIT).",
+            "Upstream vajban engine: $upstream (NavidBerahmand/vajban, PolyForm Noncommercial 1.0.0)."
+          )
+          if (Test-Path vt-notes.md) { $lines += ''; $lines += (Get-Content vt-notes.md) }
+          $lines -join "`n" | Set-Content release-notes.md -Encoding utf8
+          gh release create "$env:TAG" "vajban-word/release/vajban-word.zip" --title "vajban-word $env:VERSION" --notes-file release-notes.md

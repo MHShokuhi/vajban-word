@@ -1,0 +1,110 @@
+<title>حریم خصوصی واج‌بان</title>
+<script>
+  try { document.documentElement.dataset.theme = localStorage.getItem("vajban:theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  /* Vazirmatn (OFL), self-hosted since 1.6.16: Google Fonts is filtered or slow in Iran and its stylesheet blocked the first paint */
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/vazirmatn-arabic-400.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/vazirmatn-arabic-500.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/vazirmatn-arabic-700.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Kahroba"; src: url(kahroba.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg: #f5f2e8; --paper: #ffffff; --surface-2: #ebe8db; --ink: #2b2e22; --muted: #666a56; --line: #e2dfd0;
+    --accent: #5f6549; --red: rgb(255 92 92 / 0.34); --yellow: rgb(255 214 10 / 0.5); --blue: rgb(70 140 255 / 0.26);
+    --shadow: 0 1px 2px rgb(60 66 45 / .06), 0 8px 24px rgb(60 66 45 / .07);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1c15; --paper: #23261d; --surface-2: #2c2f25; --ink: #e9e7dc; --muted: #94977f; --line: #34372b;
+    --accent: #b3b996; --red: rgb(255 90 90 / 0.32); --yellow: rgb(255 210 40 / 0.3); --blue: rgb(110 165 255 / 0.3);
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  *, *::before, *::after { font-variation-settings: "CNTR" 50, "wdth" 100; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 350 1.08rem/2 "Kahroba", "Vazirmatn", Tahoma, sans-serif; letter-spacing: -0.01em;
+    direction: rtl; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); }
+  .back { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 450; margin-bottom: 18px; }
+  h1 { margin: 0; font-weight: 500; font-size: clamp(1.8rem, 4vw, 2.3rem); line-height: 1.4; }
+  .motto { margin: 0 0 24px; color: var(--muted); font-weight: 450; }
+  .sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); padding: 8px clamp(18px, 4vw, 36px) 24px; }
+  section + section { border-top: 1px solid var(--line); }
+  section { padding: 18px 0 6px; }
+  h2 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 500; line-height: 1.6; }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-inline-start: 1.2em; }
+  h3 { margin: 14px 0 6px; font-size: 1.05rem; font-weight: 500; }
+  .acc-big { font-size: 1.15rem; }
+  .acc-big strong { font-weight: 700; }
+  .acc-ver { color: var(--muted); font-size: 0.9rem; }
+  .acc-table { border-collapse: collapse; width: 100%; max-width: 420px; margin: 4px 0 12px; font-size: 0.95rem; }
+  .acc-table th, .acc-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  .acc-table th { font-weight: 500; color: var(--muted); }
+  li { margin: 0 0 8px; }
+  li::marker { color: var(--muted); }
+  strong { font-weight: 500; }
+  a { color: var(--accent); }
+  .mark { padding: 0 6px; border-radius: 6px; }
+  .mark-red { background: var(--red); }
+  .mark-yellow { background: var(--yellow); }
+  .mark-blue { background: var(--blue); }
+  .books li { margin-bottom: 12px; }
+  .books .who { color: var(--muted); }
+  .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
+  .foot a { text-decoration: none; }
+  /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
+  .link-card {
+    display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--paper); color: var(--ink); text-decoration: none; box-shadow: var(--shadow);
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .link-card:hover, .link-card:focus-visible { transform: translateY(-2px); border-color: var(--accent); outline: none; }
+  .link-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
+  .link-body { display: grid; gap: 2px; min-width: 0; }
+  .link-title { font-weight: 700; line-height: 1.6; }
+  .link-desc { color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
+  .link-url { direction: ltr; text-align: right; font-size: 0.8rem; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
+  @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } .link-card:hover { transform: none; } }
+</style>
+<div class="wrap">
+  <a class="back" href="/">→ بازگشت به واج‌بان</a>
+  <h1>حریم خصوصی</h1>
+  <p class="motto">افزونۀ واج‌بان برای گوگل داکس</p>
+
+  <main class="sheet">
+    <section>
+      <ul>
+        <li>افزونۀ واج‌بان فقط به همان سندی دسترسی دارد که آن را در آن باز کرده‌اید، نه به سندها و پرونده‌های دیگر شما.</li>
+        <li>متن سند در مرورگر خود شما بررسی می‌شود. این متن به سرور واج‌بان یا هیچ جای دیگری فرستاده نمی‌شود و جایی ذخیره نمی‌شود.</li>
+        <li>افزونه فقط وقتی متن سند را تغییر می‌دهد که خودتان دکمۀ اصلاح را بزنید.</li>
+        <li>ستون واج‌بان برنامۀ بررسی را از vajban.com بار می‌کند، مثل بار شدن هر صفحۀ وب. در این کار هیچ بخشی از سند فرستاده نمی‌شود. مثل همۀ سایت‌ها، سرور سایت برای امنیت نشانی آی‌پی بازدیدکننده را می‌بیند.</li>
+        <li>واج‌بان هیچ داده‌ای از کاربران گوگل را ذخیره نمی‌کند، نمی‌فروشد و به کسی نمی‌دهد.</li>
+        <li>پرسش‌ها: <a href="mailto:berahmand@gmail.com">berahmand@gmail.com</a></li>
+      </ul>
+    </section>
+
+    <section lang="en" dir="ltr">
+      <h2>Privacy policy</h2>
+      <ul>
+        <li>The Vajban add-on can access only the document you open it in (scope <code>documents.currentonly</code>), not your other documents or files.</li>
+        <li>The document&#39;s text is checked in your own browser. It is never sent to Vajban&#39;s server or anywhere else, and it is not stored.</li>
+        <li>The add-on changes your document only when you press a fix button.</li>
+        <li>The sidebar loads the checker program from vajban.com, like any web page loads its scripts; no part of your document is sent with that request. As with any website, the site&#39;s server sees the visitor&#39;s IP address for security.</li>
+        <li>Vajban does not store, sell, or share any Google user data. Vajban&#39;s use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+        <li>Contact: <a href="mailto:berahmand@gmail.com">berahmand@gmail.com</a></li>
+      </ul>
+    </section>
+  </main>
+
+  <div class="foot">
+    <a href="/">→ بازگشت به واج‌بان</a>
+    <span>نسخۀ {{VERSION}}</span>
+  </div>
+</div>

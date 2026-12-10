@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<customUI xmlns="http://schemas.microsoft.com/office/2006/01/customui" onLoad="OnRibbonLoad">
+  <ribbon>
+    <tabs>
+      <tab id="VajbanTab" label="واج‌بان">
+        <group id="VajbanGroupMain" label="افزونه">
+          <toggleButton id="ToggleEnabled" label="فعال" getPressed="GetTogglePressed" getEnabled="GetControlEnabled" onAction="OnAction" />
+          <button id="ShowPane" label="پنل واج‌بان" getEnabled="GetControlEnabled" onAction="OnAction" />
+        </group>
+        <group id="VajbanGroupCheck" label="بررسی">
+          <button id="CheckSelection" label="بررسی انتخاب" getEnabled="GetControlEnabled" onAction="OnAction" />
+          <button id="CheckDocument" label="بررسی سند" getEnabled="GetControlEnabled" onAction="OnAction" />
+        </group>
+        <group id="VajbanGroupApply" label="اعمال">
+          <button id="ApplyToWord" label="اعمال در ورد" getEnabled="GetControlEnabled" onAction="OnAction" />
+        </group>
+        <group id="VajbanGroupMore" label="بیشتر">
+          <button id="CheckRelease" label="بررسی نسخهٔ تازه" getEnabled="GetControlEnabled" onAction="OnAction" />
+          <button id="Help" label="راهنما" onAction="OnAction" />
+          <button id="About" label="درباره" onAction="OnAction" />
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

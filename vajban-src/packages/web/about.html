@@ -1,0 +1,193 @@
+<title>دربارۀ واج‌بان</title>
+<script>
+  try { document.documentElement.dataset.theme = localStorage.getItem("vajban:theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  /* Vazirmatn (OFL), self-hosted since 1.6.16: Google Fonts is filtered or slow in Iran and its stylesheet blocked the first paint */
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/vazirmatn-arabic-400.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/vazirmatn-arabic-500.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/vazirmatn-arabic-700.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Kahroba"; src: url(kahroba.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg: #f5f2e8; --paper: #ffffff; --surface-2: #ebe8db; --ink: #2b2e22; --muted: #666a56; --line: #e2dfd0;
+    --accent: #5f6549; --red: rgb(255 92 92 / 0.34); --yellow: rgb(255 214 10 / 0.5); --blue: rgb(70 140 255 / 0.26);
+    --shadow: 0 1px 2px rgb(60 66 45 / .06), 0 8px 24px rgb(60 66 45 / .07);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1c15; --paper: #23261d; --surface-2: #2c2f25; --ink: #e9e7dc; --muted: #94977f; --line: #34372b;
+    --accent: #b3b996; --red: rgb(255 90 90 / 0.32); --yellow: rgb(255 210 40 / 0.3); --blue: rgb(110 165 255 / 0.3);
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  *, *::before, *::after { font-variation-settings: "CNTR" 50, "wdth" 100; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 350 1.08rem/2 "Kahroba", "Vazirmatn", Tahoma, sans-serif; letter-spacing: -0.01em;
+    direction: rtl; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); }
+  .back { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 450; margin-bottom: 18px; }
+  h1 { margin: 0; font-weight: 500; font-size: clamp(1.8rem, 4vw, 2.3rem); line-height: 1.4; }
+  .motto { margin: 0 0 24px; color: var(--muted); font-weight: 450; }
+  .sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); padding: 8px clamp(18px, 4vw, 36px) 24px; }
+  section + section { border-top: 1px solid var(--line); }
+  section { padding: 18px 0 6px; }
+  h2 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 500; line-height: 1.6; }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-inline-start: 1.2em; }
+  h3 { margin: 14px 0 6px; font-size: 1.05rem; font-weight: 500; }
+  .acc-big { font-size: 1.15rem; }
+  .acc-big strong { font-weight: 700; }
+  .acc-ver { color: var(--muted); font-size: 0.9rem; }
+  .acc-table { border-collapse: collapse; width: 100%; max-width: 420px; margin: 4px 0 12px; font-size: 0.95rem; }
+  .acc-table th, .acc-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  .acc-table th { font-weight: 500; color: var(--muted); }
+  li { margin: 0 0 8px; }
+  li::marker { color: var(--muted); }
+  strong { font-weight: 500; }
+  a { color: var(--accent); }
+  .mark { padding: 0 6px; border-radius: 6px; }
+  .mark-red { background: var(--red); }
+  .mark-yellow { background: var(--yellow); }
+  .mark-blue { background: var(--blue); }
+  .books li { margin-bottom: 12px; }
+  .books .who { color: var(--muted); }
+  .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
+  .foot a { text-decoration: none; }
+  /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
+  .link-card {
+    display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--paper); color: var(--ink); text-decoration: none; box-shadow: var(--shadow);
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .link-card:hover, .link-card:focus-visible { transform: translateY(-2px); border-color: var(--accent); outline: none; }
+  .link-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
+  .link-body { display: grid; gap: 2px; min-width: 0; }
+  .link-title { font-weight: 700; line-height: 1.6; }
+  .link-desc { color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
+  .link-url { direction: ltr; text-align: right; font-size: 0.8rem; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
+  @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } .link-card:hover { transform: none; } }
+</style>
+
+<div class="wrap">
+  <a class="back" href="/">→ بازگشت به واج‌بان</a>
+  <h1>دربارۀ واج‌بان</h1>
+  <p class="motto">واج‌بان، نگهبان سخن</p>
+
+  <main class="sheet">
+    <section>
+      <h2>واج‌بان چیست؟</h2>
+      <p>واج‌بان غلط‌های املایی و نگارشی متن فارسی را نشان می‌دهد و اصلاح پیشنهاد می‌کند: نیم‌فاصله، همزه، کسرۀ اضافه، سرهم و جدانویسی، نشانه‌گذاری و غلط تایپی. پایۀ کار کتاب <strong>دستور خطّ فارسی</strong> (ویرایش جدید) فرهنگستان زبان و ادب فارسی است. واج‌بان متن را بازنویسی نمی‌کند؛ فقط املا و نگارش را درست می‌کند.</p>
+    </section>
+
+    <section>
+      <h2>رنگ‌ها یعنی چه؟</h2>
+      <ul>
+        <li><span class="mark mark-red">قرمز</span>: غلط قطعی طبق کتاب. «درست‌کن» همۀ قرمزها را یک‌جا درست می‌کند.</li>
+        <li><span class="mark mark-yellow">زرد</span>: شاید غلط؛ به معنای جمله بستگی دارد، تصمیم با شماست.</li>
+        <li><span class="mark mark-blue">آبی</span>: پیشنهاد، نه غلط؛ مثل «کتابها» ← «کتاب‌ها» یا «می‌باشد» ← «است».</li>
+      </ul>
+      <p>روی هر کلمۀ رنگی بزنید تا توضیح و منبعش را ببینید. دکمه‌ها: «جایگزین»، «نادیده»، «ویرایش»، و اگر همان غلط چند بار آمده «همه». هر اصلاحی با «بازگشت» برمی‌گردد.</p>
+    </section>
+
+    <section>
+      <h2>اصلاح خودکار</h2>
+      <p>ایرادهای تایپی و غلط‌هایی که در هیچ جمله‌ای درست نیستند رنگ نمی‌خورند و همان موقع نوشتن یا چسباندن، بی‌پرسش درست می‌شوند: فاصله و نیم‌فاصلۀ اشتباه («می خواهم»)، «ی» و «ک» عربی، نویسه‌های نادیدنی، گیومه و ویرگول و علامت سؤال لاتین، و غلط‌هایی مثل «بخصوص»، «تاثیر» و «سئوال». اگر نخواهید، گزینۀ «اصلاح خودکار» را بالای متن خاموش کنید. با منوی «ها»ی جمع هم می‌توانید بگویید «ها» همیشه جدا نوشته شود یا فقط جایی که کتاب الزامی کرده.</p>
+    </section>
+
+    <section>
+      <h2>متن رسمی و گفت‌وگو</h2>
+      <p>واج‌بان هر جمله را جدا می‌خواند و خودش تشخیص می‌دهد که رسمی است یا محاوره‌ای. در جملۀ محاوره‌ای، شکل گفتاری درست است («دیگه»، «خونه»، «اومدم») و فقط املایش بررسی می‌شود («میخام» ← «می‌خوام»). در جملۀ رسمی، واژۀ محاوره‌ای آبی می‌شود و شکل نوشتاری‌اش پیشنهاد می‌شود. اگر کل متن محاوره‌ای است، به پرسش «کل متن محاوره‌ای است؟» جواب «بله» بدهید.</p>
+    </section>
+
+    <section>
+      <h2>ویرایش زبانی</h2>
+      <p>جدا از املا، واج‌بان ایرادهای رایج نگارش را هم نشان می‌دهد: فعل زائد («می‌باشد»)، ترجمه‌زدگی («در رابطه با»)، حشو («بازگشت مجدد») و تعبیر نادرست («با این وجود»). آنچه کتاب‌های ویرایش همه‌جا غلط می‌دانند قرمز است و بقیه آبی. هر بخش را می‌توانید خاموش کنید.</p>
+    </section>
+
+    <section>
+      <h2>دو مدل آماری</h2>
+      <p>کسرۀ اضافه‌ای که نوشته نشده («خانه قبلی» به‌جای «خانۀ قبلی») و «را»ی چسبیده («کتابرا») را قاعده به‌تنهایی نمی‌تواند تشخیص دهد. برای این دو، دو مدل آماری کوچک که روی ویکی‌پدیا و وبلاگ‌های فارسی آموزش دیده‌اند، از روی کلمه‌های اطراف حدس می‌زنند. حدس مدل زرد است؛ فقط کسره‌هایی که تقریباً همیشه درست‌اند، مثل «دربارۀ» و «به گفتۀ»، قرمزند.</p>
+    </section>
+
+    <section id="accuracy">
+      <h2>دقت واج‌بان چقدر است؟</h2>
+      <p class="acc-big">دقت کلی: <strong>{{ACCURACY}}٪</strong> <span class="acc-ver">(نسخۀ {{ACC_VERSION}})</span></p>
+      <ul>
+        <li>از هر ۱۰۰ غلط، <strong>{{DETECTION}}</strong> تا را پیدا می‌کند.</li>
+        <li>از هر ۱۰۰ جایی که می‌گوید غلط است، <strong>{{CORRECTNESS}}</strong> تا واقعاً غلط است.</li>
+      </ul>
+      <p>دقت کلی ترکیب همین دو عدد است. اگر یکی پایین باشد، کل عدد پایین می‌آید.</p>
+      <p>کارت‌های آبی فقط پیشنهادند، نه غلط؛ برای همین از نسخۀ ۱.۱۶ در این آمار شمرده نمی‌شوند. ردیف‌های نسخه‌های پیش‌تر آن‌ها را هم می‌شمردند.</p>
+      <h3>چطور سنجیده می‌شود؟</h3>
+      <p>{{ACC_TEXTS}} متن واقعی فارسی (وبلاگ، ویکی‌پدیا، گفت‌وگوی فیلم، خبر، داستان) که به‌تصادف انتخاب شده‌اند، دستی و طبق دستور خط درست شده‌اند. واج‌بان همین متن‌ها را بررسی می‌کند و جوابش با این پاسخ‌نامه مقایسه می‌شود. این متن‌ها ثابت‌اند و هیچ قاعده‌ای از رویشان ساخته نمی‌شود، تا عدد هر نسخه با نسخۀ قبل قابل مقایسه باشد.</p>
+      <table class="acc-table">
+        <thead><tr><th>نسخه</th><th>دقت کلی</th><th>پیدا می‌کند</th><th>درست می‌گوید</th></tr></thead>
+        <tbody>
+          {{ACC_ROWS}}
+        </tbody>
+      </table>
+      <p>آنچه هنوز از چشم واج‌بان جا می‌ماند (از همۀ غلط‌های آزمون):</p>
+      <ol class="acc-missed">
+        {{ACC_MISSED}}
+      </ol>
+    </section>
+
+    <section>
+      <h2>متن شما کجا می‌رود؟</h2>
+      <p>هیچ‌جا. همۀ بررسی‌ها در همین مرورگر انجام می‌شود و متن شما به هیچ سروری فرستاده نمی‌شود. <a href="https://github.com/NavidBerahmand/vajban" target="_blank" rel="noopener">کد واج‌بان</a> برای همه قابل مشاهده است. فقط اگر «این پیشنهاد غلط است» را بزنید و تأیید کنید، همان جمله بی‌نام برای سازنده فرستاده می‌شود.</p>
+    </section>
+
+    <section id="links">
+      <h2>پیوندها</h2>
+      <div class="links">
+        <a class="link-card" href="https://t.me/vajban_bot" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4 3 11l6 2 2 6 3-4 5 4z"/><path d="m9 13 8-6"/></svg></span><span class="link-body"><span class="link-title">ربات تلگرام</span><span class="link-desc">متن را بفرستید و متن درست‌شده را بگیرید؛ یا در هر چتی بنویسید ‎@vajban_bot‎ و متنتان را.</span><span class="link-url">t.me/vajban_bot</span></span></a>
+        <a class="link-card" href="https://github.com/NavidBerahmand/vajban" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/><path d="m13.5 5-3 14"/></svg></span><span class="link-body"><span class="link-title">کد در گیت‌هاب</span><span class="link-desc">همۀ کد و قاعده‌های واج‌بان، برای استفادۀ غیرتجاری.</span><span class="link-url">github.com/NavidBerahmand/vajban</span></span></a>
+        <a class="link-card" href="https://www.npmjs.com/package/vajban" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9z"/><path d="M4 7.5 12 12l8-4.5"/><path d="M12 12v9"/></svg></span><span class="link-body"><span class="link-title">بستۀ npm</span><span class="link-desc">همین موتور برای برنامه‌نویس‌ها و خط فرمان، و اصلاح غلط‌های OCR کتاب‌ها: ‎npm i vajban‎</span><span class="link-url">npmjs.com/package/vajban</span></span></a>
+        <a class="link-card" href="https://github.com/NavidBerahmand/vajban/tree/main/packages/vajban" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7V3"/><path d="M15 7V3"/><path d="M7 7h10v4a5 5 0 0 1-10 0z"/><path d="M12 16v5"/></svg></span><span class="link-body"><span class="link-title">MCP برای هوش مصنوعی</span><span class="link-desc">تا Claude، Cursor و VS Code متن فارسی را با واج‌بان درست کنند.</span><span class="link-url">npx -y vajban mcp</span></span></a>
+        <a class="link-card" href="https://github.com/NavidBerahmand/vajban/tree/main/skills/vajban" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg></span><span class="link-body"><span class="link-title">Skill برای Claude</span><span class="link-desc">Claude هر بار متن فارسی می‌نویسد، با واج‌بان درستش می‌کند.</span><span class="link-url">skills/vajban</span></span></a>
+        <a class="link-card" href="https://berahmand.com" target="_blank" rel="noopener"><span class="link-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span><span class="link-body"><span class="link-title">تماس و مجوز تجاری</span><span class="link-desc">پیشنهاد، گزارش، یا خرید مجوز برای استفادۀ تجاری.</span><span class="link-url">berahmand.com</span></span></a>
+      </div>
+    </section>
+
+    <section>
+      <h2>منابع</h2>
+      <ul class="books">
+        <li><strong><a href="https://apll.ir/wp-content/uploads/2023/07/Dastour-e-Khat-17.04.1402.pdf" target="_blank" rel="noopener">دستور خطّ فارسی</a></strong> (ویرایش جدید)<br><span class="who">فرهنگستان زبان و ادب فارسی</span></li>
+        <li><strong><a href="https://apll.ir/wp-content/uploads/2018/10/F-E-1394.pdf" target="_blank" rel="noopener">فرهنگ املایی خطّ فارسی</a></strong><br><span class="who">فرهنگستان زبان و ادب فارسی</span></li>
+        <li><strong>شیوه‌نامۀ حروف‌نگاری و بهنجارسازی متن فارسی در رایانه و رایاسپهر</strong> (پیش‌نویس پیشنهادی، ۱۴۰۵)<br><span class="who">فرهاد قربان‌زاده</span></li>
+        <li><strong>نکته‌های ویرایش</strong><br><span class="who">علی صلح‌جو، نشر مرکز</span></li>
+        <li><strong>اصول شکسته‌نویسی</strong><br><span class="who">علی صلح‌جو</span></li>
+        <li><strong>نگارش و ویرایش</strong><br><span class="who">احمد سمیعی گیلانی، سمت</span></li>
+        <li><strong>غلط ننویسیم</strong><br><span class="who">ابوالحسن نجفی، مرکز نشر دانشگاهی</span></li>
+      </ul>
+      <p>داده‌ها:</p>
+      <ul>
+        <li><a href="https://fa.wikipedia.org" target="_blank" rel="noopener">ویکی‌پدیای فارسی</a>: برای واژه‌نامۀ غلط‌یاب و آموزش دو مدل آماری</li>
+        <li>واژه‌نامۀ <a href="https://github.com/roshan-research/hazm" target="_blank" rel="noopener">Hazm</a>: برای شناختن کلمه‌های فارسی</li>
+        <li>فهرست‌های نام‌های ایرانی، تا غلط‌یاب نام‌ها را غلط نگیرد: <a href="https://github.com/jadijadi/persianwords" target="_blank" rel="noopener">persianwords</a>، <a href="https://github.com/armanyazdi/persian-names" target="_blank" rel="noopener">persian-names (آرمان یزدی)</a>، <a href="https://github.com/nabidam/persian-names" target="_blank" rel="noopener">persian-names (nabidam)</a> و <a href="https://github.com/farbodbj/persian-gender-by-name" target="_blank" rel="noopener">persian-gender-by-name</a></li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>مجوزها</h2>
+      <ul>
+        <li>فرهنگستان زبان و ادب فارسی «دستور خطّ فارسی» و «فرهنگ املایی خطّ فارسی» را برای استفادۀ رایگان و غیرتجاری، با ذکر منبع، در دسترس گذاشته است.</li>
+        <li>داده‌هایی که از ویکی‌پدیا ساخته شده‌اند، با همان مجوز ویکی‌پدیا (<a href="https://creativecommons.org/licenses/by-sa/4.0/deed.fa" target="_blank" rel="noopener">CC BY-SA 4.0</a>) منتشر می‌شوند. واژه‌نامۀ Hazm مجوز MIT دارد. فهرست‌های نام: persianwords با مجوز CC0، دو فهرست persian-names با مجوز MIT و persian-gender-by-name با مجوز Apache 2.0.</li>
+        <li>فونت کهربا، طراحی امین عابدی، از <a href="https://fontiran.com" target="_blank" rel="noopener">فونت ایران</a>، با <a href="https://fontiran.com/license/3CP2ZTOG" target="_blank" rel="noopener">مجوز <bdi>3CP2ZTOG</bdi></a>.</li>
+        <li>فونت <a href="https://github.com/rastikerdar/vazirmatn" target="_blank" rel="noopener">وزیرمتن</a>، طراحی صابر راستی‌کردار، با مجوز OFL: تا کهربا برسد متن با آن نوشته می‌شود، و نشانک واج‌بان روی صفحۀ اصلی گوشی با آن کشیده شده است.</li>
+        <li>کد و قاعده‌های واج‌بان با مجوز <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">PolyForm Noncommercial 1.0.0</a> منتشر شده‌اند: استفادۀ غیرتجاری آزاد است؛ برای استفادۀ تجاری با <bdi>Berahmand@gmail.com</bdi> تماس بگیرید.</li>
+      </ul>
+    </section>
+  </main>
+
+  <div class="foot">
+    <a href="/">→ بازگشت به واج‌بان</a>
+    <span>نسخۀ {{VERSION}}</span>
+  </div>
+</div>

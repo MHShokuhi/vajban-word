@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>حریم خصوصی افزونهٔ ورد واج‌بان</title>
+<meta name="description" content="حریم خصوصی افزونهٔ واج‌بان برای مایکروسافت ورد: متن سند کجا پردازش می‌شود و افزونه چه زمانی به شبکه دسترسی دارد.">
+<style>
+  @font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-arabic-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+  @font-face { font-family: "Vazirmatn"; src: url("/fonts/vazirmatn-arabic-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+  :root { --bg: #f5f2e8; --paper: #fff; --ink: #2b2e22; --muted: #666a56; --line: #e2dfd0; --lapis: #5f6549; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 400 1.05rem/1.9 "Vazirmatn", Tahoma, sans-serif; }
+  main { max-width: 760px; margin: 32px auto; padding: 28px 32px 40px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+  h1 { margin: 0 0 4px; font-size: 1.7rem; }
+  h2 { margin: 28px 0 8px; font-size: 1.15rem; }
+  p, li { margin: 6px 0; }
+  ul { padding-inline-start: 22px; }
+  a { color: var(--lapis); }
+  .motto, .date { color: var(--muted); font-size: .9rem; }
+  .motto { margin: 0 0 20px; }
+  code { font-family: Consolas, monospace; direction: ltr; unicode-bidi: embed; font-size: .92em; }
+  nav { display: flex; gap: 16px; margin-top: 32px; padding-top: 16px; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>حریم خصوصی</h1>
+  <p class="motto">افزونهٔ واج‌بان برای مایکروسافت ورد</p>
+
+  <h2>متن سند</h2>
+  <ul>
+    <li>متن فقط وقتی خوانده می‌شود که خودتان «بررسی انتخاب» یا «بررسی سند» را بزنید. «بررسی سند» متن اصلی سند را می‌خواند؛ سرصفحه، پانوشت، پانویس و کادر متنی خوانده نمی‌شوند.</li>
+    <li>بررسی در همان رایانه و داخل WebView2 انجام می‌شود. افزونه متن سند را به سروری نمی‌فرستد.</li>
+    <li>«اعمال در ورد» فقط با کلیک شما نوشته می‌شود و بر اساس تفاوت متن، فقط بخش‌های تغییرکرده را جایگزین می‌کند.</li>
+  </ul>
+
+  <h2>دسترسی به شبکه</h2>
+  <ul>
+    <li>افزونه به‌خودی‌خود چیزی به اینترنت نمی‌فرستد و داده‌ای جمع‌آوری نمی‌کند.</li>
+    <li>دکمهٔ «بررسی نسخهٔ تازه» فقط با کلیک شما نشانی <code>api.github.com</code> را می‌پرسد. اگر نسخهٔ تازه‌ای باشد، پیوند صفحهٔ انتشار در مرورگر پیش‌فرض باز می‌شود.</li>
+    <li>اگر در صفحهٔ واج‌بان دکمهٔ گزارش پیشنهاد غلط را بزنید و تأیید کنید، همان جملهٔ بی‌نام به نویسندهٔ اصلی واج‌بان فرستاده می‌شود؛ جزئیات در همان صفحه آمده است.</li>
+  </ul>
+
+  <h2>ذخیره‌سازی محلی</h2>
+  <p>تنظیمات و گزارش در <code>%APPDATA%\vajban</code> و دادهٔ WebView2 در <code>%LOCALAPPDATA%\vajban\webview2</code> ذخیره می‌شوند. حذف افزونه با <code>uninstall.ps1</code> این پوشه‌ها را هم پاک می‌کند، مگر با <code>-KeepSettings</code> اجرا شود.</p>
+
+  <h2>تماس</h2>
+  <p>پرسش یا گزارش: <a href="https://github.com/MHShokuhi/vajban-word">github.com/MHShokuhi/vajban-word</a></p>
+  <p class="date">آخرین به‌روزرسانی: دسامبر ۲۰۲۶</p>
+
+  <nav><a href="index.html">بازگشت به واج‌بان</a><a href="terms.html">شرایط استفاده</a></nav>
+</main>
+</body>
+</html>

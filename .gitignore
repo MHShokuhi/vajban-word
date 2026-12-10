@@ -1,0 +1,28 @@
+# This repository tracks only the Word add-in project.
+# Everything else in the workspace stays local.
+/*
+!/.github
+!/vajban-word
+!/vajban-src
+!/scripts
+!/README.md
+!/LICENSE
+!/NOTICE
+!/.gitignore
+!/.gitattributes
+
+# dependencies and build output (build.ps1 recreates them)
+node_modules/
+vajban-src/node_modules/
+vajban-word/dist/
+vajban-word/lib/
+vajban-word/.build/
+vajban-word/keys/
+vajban-word/ui/*
+!vajban-word/ui/bridge.js
+!vajban-word/ui/bridge.css
+
+# the licensed Kahroba font is not redistributable
+kahroba.woff2
+
+*.log
