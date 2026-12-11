@@ -29,6 +29,7 @@
  *
  * هر بخش را می‌شود خاموش کرد: { "digits": false }، { "quotes": false }…
  */
+import { dotInWord } from "./spelling";
 import { createPatternRule, PatternResult, documentText, strStart } from "../util/pattern-rule";
 import { toPersianDigits } from "../util/persian";
 import { joinsNumber } from "../util/number-compounds";
@@ -921,6 +922,10 @@ export default createPatternRule<Options>((options) => {
                     // (1.6.18: not the whole token again for each dot)
                     const dotBefore = m.input[m.index - before.length - 1] === ".";
                     if (before.length < 2 || after.length < 2 || dotBefore) return null;
+                    // a dot inside one word («می.شود»، «گروه.های»): the spelling rule's (1.19.0)
+                    const la = before.match(/[\p{L}\u200c]+$/u)?.[0] ?? "";
+                    const lb = after.match(/^[\p{L}\u200c]+/u)?.[0] ?? "";
+                    if (la.length >= 2 && lb.length >= 2 && !/^\.\p{L}/u.test(m.input.slice(m.index + 1 + lb.length)) && dotInWord(la, lb)) return null;
                     return { message: "پس از نقطه یک فاصله می‌آید", replacement: ". ", source: SOURCE };
                 }
             },

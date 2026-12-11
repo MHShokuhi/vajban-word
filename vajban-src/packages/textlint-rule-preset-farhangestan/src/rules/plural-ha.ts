@@ -19,7 +19,7 @@ import commonNouns from "../dict/hazm-common-nouns.json";
 import hazmAdjectives from "../dict/hazm-adjectives.json";
 import { createPatternRule } from "../util/pattern-rule";
 import { START, END, LETTER, LETTER_RANGE, NON_JOINING, ZWNJ, joinWithHalfSpace } from "../util/persian";
-import { isKnown, isDictionaryWord } from "../util/words";
+import { isKnown, isDictionaryWord, pronouncedHe } from "../util/words";
 
 export interface Options {
     mode?: "recommended" | "required-only";
@@ -96,7 +96,9 @@ export default createPatternRule<Options>((options) => ({
                         fix: false
                     };
                 }
-                const endsWithHe = stem.endsWith("ه");
+                // only the silent «ه» (تبصره، بند ۵: «خانه‌ها»); after a pronounced one both forms are the book's own
+                // («چاهها/ چاه‌ها، کوهها/ کوه‌ها، گرهها/ گره‌ها»; 1.19.0, the Fable audit)
+                const endsWithHe = stem.endsWith("ه") && !pronouncedHe(stem);
                 if (options.mode === "required-only" && !endsWithHe) return null;
                 const separate = stem + ZWNJ + "ها" + suffix;
                 // the book requires it only after «ه» (تبصره، بند ۵); elsewhere both forms

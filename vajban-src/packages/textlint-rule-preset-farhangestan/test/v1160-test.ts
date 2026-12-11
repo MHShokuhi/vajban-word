@@ -15,7 +15,8 @@ tester.run("spelling: glued words, kashida, broken words (1.16.0)", spelling, {
         "بسکه خسته بود خوابید.",
         "فرهنگ واژ ههاي نو",
         // «ب» + a verb is the verb; «بر» + a verb, a preverb
-        "پسر بفهم چه می‌گویم.",
+        // (1.19.0: «پسر» no longer marks a name; «بفهم» alone is «ب» + a noun too, a yellow guess by the owner's choice)
+        "پسر، بفهمد چه می‌گویم.",
         "آن را بدارم.",
         "باید بزیست.",
         "برخیز و برگیر.",

@@ -48,12 +48,14 @@ const isInfinitive = (r: string): boolean => /ن$/.test(r) && PAST.has(r.slice(0
 const afterBe = (r: string): string => (BE_ZWNJ.has(r) ? "به" + ZWNJ + r : "به " + r);
 
 // «که» only before a pronoun or a function word (AFTER_KE): it starts names («کهمرد»، «کهریز»)
-const PREFIXES = ["از", "با", "بر", "تا", "که", "ب", "و"];
+const PREFIXES = ["از", "با", "بر", "تا", "که", "ب", "و", "هر", "برای", "توی"];
 /** Function words that never follow a preposition: «بنیز» (poetry) is no «به نیز». */
 const NOT_AFTER = new Set(["نیز", "هم", "را", "که", "یا", "اما", "اگر", "پس", "چون"]);
 /** The rest must be at least this frequent in Wikipedia (log2 bucket). 1.16.0: lowered from 10 for «ب» and «و»
  * («بدهات»، «ببهانۀ»، «وننه»: 5,390 judged wrong, none right). */
-const MIN_REST: Record<string, number> = { از: 8, با: 8, بر: 10, تا: 12, که: 10, ب: 6, و: 6 };
+// («هر»: 1.19.0 review, «هرروز»: a frequent common noun only, and a guess: the book joins «هرچه»، «هرگز»، «هرکدام»)
+const MIN_REST: Record<string, number> = { از: 8, با: 8, بر: 10, تا: 12, که: 10, ب: 6, و: 6, هر: 10, برای: 99, توی: 10 };
+// («توی»: a frequent common noun, a guess, «تویخانه»; «برای»: a pronoun only, «برایمن» is «برای من», not «بر» + «ایمن»; 1.19.0 review)
 
 /**
  * `weak`: the rest is no pronoun, no common noun and not in the Academy's dictionary («باباکو»: «باکو»): a name
@@ -73,6 +75,8 @@ const AFTER_KE = new Set([...GLUED_PRONOUNS, "اگر", "چرا", "باز", "چو
  */
 export function gluedWord(w: string, spokenSentence = false): Glued | null {
     if (known(w) || /[يك]/.test(w) || WAW_NOT.has(w)) return null;
+    // a word in «ه» with the «ی» of the ezafe or of one («بار و بنهی»): the ezafe rules', not «به نهی» (1.19.0 review)
+    if (/هی$/.test(w) && known(w.slice(0, -1))) return null;
     // a word seen often in Wikipedia is a word, not two («برایمان»، «بارها»)
     if (bucket(w) > 4) return null;
     // spoken «به/با» + a pronoun: «بهمون»، «بهت»، «باهات»
@@ -97,7 +101,8 @@ export function gluedWord(w: string, spokenSentence = false): Glued | null {
         if (isSpokenStem(w.slice(1)) || isSpokenStem(w.slice(1).replace(/(ی|م|ه|ن|یم|ید|ین)$/, ""))) return null;
         // only when the rest is also a noun («بمردم»، «بگردش»)؛ «بدارم»، «بزیست» are the verb alone
         if (verbish(w.slice(1))) {
-            if (spokenSentence || !commonNoun(w.slice(1))) return null;
+            // (1.19.0 review: and a noun of some weight, «پاش» of «بریز و بپاش» is no «به پاش»)
+            if (spokenSentence || !commonNoun(w.slice(1)) || bucket(w.slice(1)) < 9) return null;
             guess = true;
         }
     }
@@ -129,15 +134,20 @@ export function gluedWord(w: string, spokenSentence = false): Glued | null {
         if ((p === "و" || p === "ب") && r.startsWith("ال")) continue; // «والله»، «والسلام»، «بالحق»
         if (/^(است|هست|نیست|بود|شد)$/.test(r) && p !== "و" && p !== "که") continue;
         if (p !== "و" && p !== "که" && NOT_AFTER.has(r)) continue;
+        if (p === "بر" && w.startsWith("برای") && GLUED_PRONOUNS.has(w.slice(4))) continue;
         if (p === "بر" && verbish(r, true, true)) continue; // «برگیر»، «بررفتن»، «برانگیزه»: «بر» is the verb's prefix
         // a rest less frequent in Wikipedia: a guess (on Wikipedia and the blogs about half of these were names or
         // other words: «وفیات»، «برویس»، «بکاریا»، «بسار» for «بسیار»)
         let maybe = guess || (br < 10 && !GLUED_PRONOUNS.has(r) && !mi);
+        if (p === "هر" || p === "توی") {
+            if (!commonNoun(r) || r.includes(ZWNJ)) continue;
+            maybe = true;
+        }
         if (p === "ب" && !full) {
             if (spokenSentence && !GLUED_PRONOUNS.has(r)) continue; // «بشور» (wash) in a spoken sentence
             if (/^(بر|در|ور|فرو|فرا|باز)/.test(w) && verbish(w.replace(/^(بر|در|ور|فرو|فرا|باز)/, ""), true)) continue; // «برشد»
             if (!isInfinitive(r) && (verbish(r) || isVerb(w))) {
-                if (spokenSentence || !commonNoun(r)) continue;
+                if (spokenSentence || !commonNoun(r) || br < 9) continue;
                 maybe = true;
             }
         }

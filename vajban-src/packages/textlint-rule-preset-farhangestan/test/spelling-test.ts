@@ -24,10 +24,13 @@ new TextLintTester().run("spelling (1.5.0)", rule, {
         "برای بار هزارم چمدون‌های تامی و تیلی هر دو روی لحاف و زیر پامون",
         "میگم: خانما همگی خسته نباشید خدا نگهدار.",
         "میرم خونه، گرون شده. اومدم بیرون. باد سرد زد توصورتم.",
-        // 1.6.4: no card without a replacement («در واژه‌نامه نیست» alone was right 24 times in 135)
-        "گرونانک آمد"
     ],
-    invalid: [one("مفابل خانه ایستاد.")]
+    invalid: [
+        one("مفابل خانه ایستاد."),
+        // 1.6.4: no guess for a name; since 1.17.0 a word in no list gets the yellow card of «در هیچ واژه‌نامه‌ای نیست», and
+        // since 1.19.1 «گرو» + «نانک» (a piece seen under 128 times) no longer let it off
+        { text: "گرونانک آمد", output: "گرونانک آمد", errors: [{ message: "«گرونانک» در هیچ واژه‌نامه‌ای نیست؛ اگر نام یا واژۀ بیگانه نیست، احتمالاً غلط است. (غلط‌یاب (واژه‌نامۀ ساخته‌شده از ویکی‌پدیای فارسی؛ در دستور خط نیامده))" }] }
+    ]
 });
 describe("spelling: the quality bar", function () {
     it("near keys and confused letters cost half", () => {

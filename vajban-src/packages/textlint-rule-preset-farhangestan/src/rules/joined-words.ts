@@ -265,6 +265,9 @@ function check(word: string): PatternResult | null {
         const stem = word.slice(0, -suffix.length);
         // «جلوش»، «گلوش»: «جلو» + «ش», not «جل» + «-وش» (1.6.1)
         if (suffix === "وش" && isKnown(word.slice(0, -1))) continue;
+        // «بهخانه»، «درخانه»: a preposition run into the noun «خانه» (the glued-words check), not a compound in «-خانه»
+        // (1.19.0, the Fable audit: «به‌خانه» was offered red)
+        if (STEM_NOT_COMPOUND.has(stem)) continue;
         if (stem.length >= 2 && isKnown(stem) && !isNonJoining(stem[stem.length - 1])) {
             const fixed = stem + ZWNJ + suffix;
             // «مرگوش» (a place) is not «مرگ» + «وش»: the rarer suffixes are only suggested
@@ -372,6 +375,8 @@ function keCard(word: string, joined: boolean): { sure: boolean } | null {
 }
 /** Auxiliaries after a past participle (ج-۲: «داده بودیم»): «رفته‌بود»، «داشته‌باشی». */
 const AUX = /^(?:بود(?:م|ی|یم|ید|ند|ه)?|باش(?:م|ی|د|یم|ید|ند))$/;
+/** Prepositions, conjunctions and determiners: never the first part of a compound in «-خانه، -نامه، -وار…». */
+const STEM_NOT_COMPOUND = new Set(["به", "با", "از", "در", "بر", "تا", "که", "یا", "این", "آن", "هر", "هم", "تو", "توی", "روی", "زیر"]);
 /** Never a second word on its own: endings and suffixes («کتاب‌ها»، «رفته‌ام»، «خانه‌اش»). */
 const ENDINGS = new Set([
     "ها", "های", "هایی", "هایم", "هایت", "هایش", "هایمان", "هایتان", "هایشان", "ام", "ای", "ات", "اش", "ایم", "اید", "اند", "است",
