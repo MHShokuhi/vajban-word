@@ -2,9 +2,11 @@
 
 A native Word add-in that embeds the offline vajban Persian proofreading engine
 and UI in a task pane, with a bridge that reads text from and writes corrections
-back into the document. `vajban-src/` is a snapshot of
-[NavidBerahmand/vajban](https://github.com/NavidBerahmand/vajban); `vajban-word/` is
-the Word add-in around it, by [Mohammad H. (Elwë)](https://github.com/MHShokuhi).
+back into the document. `vajban-src/` is synced from
+[MHShokuhi/vajban](https://github.com/MHShokuhi/vajban), a fork of
+[NavidBerahmand/vajban](https://github.com/NavidBerahmand/vajban) that carries this
+project's fixes; `vajban-word/` is the Word add-in around it, by
+[Mohammad H. (Elwë)](https://github.com/MHShokuhi).
 
 ## Install
 
@@ -46,11 +48,12 @@ overwriting unseen edits.
 
 ## How this repository is maintained
 
-- `vajban-src/` is the upstream source **without its git history**;
-  `vajban-src/UPSTREAM.txt` records the exact upstream commit and date.
+- `vajban-src/` is the vajban source **without its git history**;
+  `vajban-src/UPSTREAM.txt` records the synced commit, date, the sync source
+  (the fork) and the original upstream.
 - A daily GitHub Action ([`sync-upstream.yml`](.github/workflows/sync-upstream.yml))
-  checks `NavidBerahmand/vajban` and, when it changed, replaces `vajban-src/` and
-  opens a pull request for review.
+  checks `MHShokuhi/vajban` (a fork of `NavidBerahmand/vajban`) and, when it
+  changed, replaces `vajban-src/` and opens a pull request for review.
 - Merging that PR runs [`build.yml`](.github/workflows/build.yml): it builds the
   UI and the add-in, runs the tests, packages `vajban-word/release/vajban-word.zip`
   and commits it back with `[skip ci]`, so every download is ready for
@@ -100,7 +103,7 @@ Details for the add-in itself: [`vajban-word/README.md`](vajban-word/README.md).
 ```
 .github/workflows/   sync-upstream.yml (daily PR), build.yml (build, test, package), release.yml (manual release)
 .github/dependabot.yml  grouped weekly GitHub Actions updates
-vajban-src/          upstream vajban snapshot (no .git) + UPSTREAM.txt
+vajban-src/          vajban snapshot from MHShokuhi/vajban (no .git) + UPSTREAM.txt
 vajban-word/         Word add-in: C# sources, bridge, build/install/package scripts
 scripts/             sync-upstream.ps1, get-pias.ps1, scan-virustotal.ps1
 ```

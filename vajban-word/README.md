@@ -85,8 +85,9 @@ It never downloads or installs anything. To update: close Word, download the
 new package from the release page, extract it and run `install.ps1` again;
 settings and the log stay in `%APPDATA%\vajban`.
 
-To update the upstream source snapshot, run `..\scripts\sync-upstream.ps1` and
-then `.\build.ps1 -Test`.
+To update the source snapshot (synced from `MHShokuhi/vajban`, a fork of
+`NavidBerahmand/vajban`), run `..\scripts\sync-upstream.ps1` and then
+`.\build.ps1 -Test`.
 
 ## Layout
 
