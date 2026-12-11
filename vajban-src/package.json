@@ -10,5 +10,13 @@
     "test": "npm test --workspaces --if-present",
     "test:pack": "node scripts/pack-smoke.mjs"
   },
+  "overrides": {
+    "cross-spawn": "^7.1.1",
+    "serialize-javascript": "^7.1.5",
+    "glob": "^14.0.6",
+    "mocha": {
+      "minimatch": "^11.0.12"
+    }
+  },
   "license": "PolyForm-Noncommercial-1.0.0"
 }

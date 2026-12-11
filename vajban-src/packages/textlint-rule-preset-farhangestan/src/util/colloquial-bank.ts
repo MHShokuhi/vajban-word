@@ -11,7 +11,7 @@
 import bank from "../dict/colloquial-bank.json";
 
 const WORDS = new Map<string, string[]>(Object.entries((bank as { words: Record<string, string[]> }).words));
-const norm = (w: string) => w.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/^\u200c+|\u200c+$/g, "");
+const norm = (w: string) => w.replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/^\u200c+|(?<!\u200c)\u200c+$/g, "");
 
 /** Is `w` a spoken word of the bank (spelled as it should be)? */
 export const inBank = (w: string): boolean => WORDS.has(norm(w));

@@ -69,7 +69,6 @@ export function visible(s: string): string {
     return s
         .normalize("NFKC")
         .replace(/هٔ/g, "ۀ")
-        .replace(/ۀ/g, "ۀ")
         .replace(/[يى]/g, "ی")
         .replace(/ك/g, "ک")
         .replace(/[ہەھ]/g, "ه")

@@ -67,7 +67,14 @@ const PREFIXES = new Set(["می", "نمی", "بی", "هم", "نا", "کم", "پ�
 /** Second parts of compounds written with a ZWNJ («زهرآلود»، «نکبت‌بار»، «دانش‌آموز»). */
 const SECONDS = new Set(["آلود", "بار", "ناک", "مند", "وار", "گاه", "گر", "گری", "ستان", "دان", "کده", "آمیز", "انگیز", "شناس", "شناسی", "نامه", "خانه", "کار", "دار", "ساز", "سازی", "پذیر", "گیر", "کش", "نما", "آموز", "پرور", "پرست", "رو", "خور", "فروش", "نشین", "زاده", "وش", "سان", "گون", "فام", "زار", "یاب", "بخش", "انداز", "شده", "نگار", "نگاری", "محور", "رود", "نشان", "پیما", "سنج", "باز", "بازی", "پوش", "خواه", "دوست", "نویس", "شکن", "کن", "زن", "ده", "رس", "ران", "گو", "یار"]);
 /** Endings after a ZWNJ («کتاب‌ها»، «خانه‌ام»، «سخت‌تر»). */
-const SUFFIX = /^(?:هایش|هایم|هایت|های|ها|هائی|ی|یی|ئی|ای|ام|ات|اش|مان|تان|شان|ایم|اید|اند|ید|یم|ند|ترین|تر|است|ست|گی)+$/;
+const SUFFIXES = ["هایش", "هایم", "هایت", "های", "ها", "هائی", "ی", "یی", "ئی", "ای", "ام", "ات", "اش", "مان", "تان", "شان", "ایم", "اید", "اند", "ید", "یم", "ند", "ترین", "تر", "است", "ست", "گی"];
+/** Is the whole word one ending after another? (a regex here backtracks exponentially on «یییی…») */
+const SUFFIX = (s: string): boolean => {
+    const ok = new Array<boolean>(s.length + 1).fill(false);
+    ok[0] = true;
+    for (let i = 0; i < s.length; i++) if (ok[i]) for (const x of SUFFIXES) if (s.startsWith(x, i)) ok[i + x.length] = true;
+    return s.length > 0 && ok[s.length];
+};
 
 type Reading = { s: string; b: number; n: number; last: number; old: boolean; fn: boolean };
 
@@ -145,14 +152,14 @@ export function createOcr() {
 
     /** A space OCR printed as a ZWNJ («حمامی‌که»، «رویش‌کشیدم»، «این‌حالت»): two whole words no compound or ending makes one. */
     function zwnjForSpace(a: string, b: string): boolean {
-        if (a.length < 2 || b.length < 2 || SUFFIX.test(b) || !fine(a) || !fine(b)) return false;
+        if (a.length < 2 || b.length < 2 || SUFFIX(b) || !fine(a) || !fine(b)) return false;
         if (b === "که" && BEFORE_KEH.has(a)) return false;
         const j = bucket(a + b);
         // «به‌سرعت»، «دست‌به‌کار»، «بر»: with a ZWNJ in compounds
         if (["به", "بر"].includes(a) || ["به", "بر"].includes(b)) return false;
         if (GLUE.has(a) || GLUE.has(b)) return j < 10;
         // «امین‌الحسینی»; «بازپخش‌کننده»، «شبکه‌کردن»: an agent noun, an infinitive; «داده‌نگاری»، «کنترل‌گرها»
-        const base = b.replace(/(?:های|ها|ی|ای|گی)+$/, "");
+        const base = b.replace(/(?:ها|ی|ای|گی)+$/, "");
         if (PREFIXES.has(a) || SECONDS.has(b) || SECONDS.has(base) || b.startsWith("ال") || /ند(?:ه|گی|گان)$/.test(b) || /[دت]ن$/.test(b)) return false;
         return j < 0;
     }
@@ -259,7 +266,7 @@ export function createOcr() {
         parts.forEach((x, at) => {
             const y = parts[at + 1];
             // not «قدیمی‌ترین»، «شیمی‌دان»: a word of its own, and a verb after it
-            if (y === undefined || x.length < 4 || !x.endsWith("می") || bucket(x) >= 5 || SUFFIX.test(y) || !verbForm(y)) return;
+            if (y === undefined || x.length < 4 || !x.endsWith("می") || bucket(x) >= 5 || SUFFIX(y) || !verbForm(y)) return;
             // «درنمی‌آمد»، «برنمی‌داشت»: a verb's prefix and «نمی»
             if (x.endsWith("نمی") && VERB_PREFIXES.has(x.slice(0, -3))) return;
             const head = x.slice(0, -2);
