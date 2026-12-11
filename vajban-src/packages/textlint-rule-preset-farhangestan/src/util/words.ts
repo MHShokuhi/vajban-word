@@ -76,6 +76,14 @@ export function hasPronouncedHe(word: string): boolean {
     return PRONOUNCED_HE_WORDS.has(word) || (word.length >= 3 && word.endsWith("اه"));
 }
 
+/** Titles before a person's name («دکتر»، «آقای»): the one or two words after them are a name. */
+export const TITLES: ReadonlySet<string> = new Set("آقای خانم دکتر مهندس استاد پروفسور ژنرال سرهنگ سردار سرتیپ سرلشکر شیخ حاج حاجی سید میرزا جناب سرکار".split(" "));
+
+/** Ends in a pronounced «ه»: a short word of the list above («مه»، «گره») or hasPronouncedHe («راه»، «کوه»). */
+export function pronouncedHe(word: string): boolean {
+    return PRONOUNCED_HE.has(word) || hasPronouncedHe(word);
+}
+
 export function endsWithSilentHe(word: string): boolean {
     if (!word.endsWith("ه") || word.length < 2) return false;
     if (PRONOUNCED_HE.has(word) || PRONOUNCED_HE_WORDS.has(word)) return false;

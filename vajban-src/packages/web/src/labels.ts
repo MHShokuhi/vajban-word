@@ -43,6 +43,7 @@ export const RULE_LABELS: Record<string, string> = {
     "spoken-spelling": "املای شکسته",
     "spoken-word": "واژۀ محاوره‌ای",
     "spoken-ra": "«رو»، «اون»",
+    "dropped-he": "«ه»ی افتاده",
     "typing-shortcuts": "نوشتار شتاب‌زده"
 };
 

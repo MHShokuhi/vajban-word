@@ -88,6 +88,10 @@ function key(s: string): string {
 /** Joined suffixes after a hamza word: «تاثیرات»، «ماموران»، «متاسفانه»، «تاثیرگذار». */
 const HAMZA_SUFFIX = "(ات|ها|های|ی|ای|یی|ان|انه|ش|شان|تر|ترین|گذار|گذاری|پذیر|پذیری|آمیز|یت)?";
 const HAMZA_ENTRIES = new Set<Entry>(hamza.entries as Entry[]);
+/** The book's list of words with several spellings takes the same suffixes (1.21.0: «اطاقش»، «اطاق‌ها» ← «اتاقش»، «اتاق‌ها»). */
+/** (only plural and pronoun endings: «ی/ای/ان» make other words, «قفصی» is of «قفصه», not «قفسی») */
+const MULTI_SUFFIX = /^\u200c?(?:ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان|م|ت|ش|مان|تان|شان|ام|ات|اش|امان|اتان|اشان)$/;
+const MULTI_ENTRIES = new Set<Entry>((multiSpelling.entries as Entry[]).filter((e) => e.from.every((f) => !f.includes(" "))));
 
 function buildIndex(enabled: Options["dictionaries"]) {
     const map = new Map<string, Entry>();
@@ -165,9 +169,15 @@ export default createPatternRule<Options>((options) => {
                     if (!entry) return null;
                     // «راس میگی» in a spoken sentence is «راست»، not «رأس» (1.6.0)
                     if (m[1] === "راس" && (!m[2] || m[2] === "ی") && spokenAt(registerSegments(m.input), m.index)) return null;
-                    // a suffix only after a hamza word («تاثیرات»); other lists match the word alone
+                    // a suffix only after a hamza word («تاثیرات») or a word of the book's several-spellings list («اطاقش»); other lists match the word alone
                     const suffix = m[2] ?? "";
-                    if (suffix && !HAMZA_ENTRIES.has(entry)) return null;
+                    if (suffix && !HAMZA_ENTRIES.has(entry) && !(MULTI_ENTRIES.has(entry) && MULTI_SUFFIX.test(suffix))) return null;
+                    // an Arabic compound name keeps its «ة»: the book's «مشکوة‌الدینی»، «حیوة‌الحیوان» («به همان شکل حفظ می‌شوند»;
+                    // 1.19.0, the Fable audit)
+                    if (!suffix && /ة$/.test(m[1]) && /^[\u200c ]?ال/.test(m.input.slice(m.index + m[0].length))) return null;
+                    // a final «ء» after a consonant takes «ئ» before a pronoun: the book's own table «جزئم، جزئت، جزئش، جزئشان»
+                    // (1.19.0, the Fable audit: «جزئش» was red, «جزءش» offered)
+                    if (/^(ش|شان)$/.test(suffix) && /[^اوی]ء$/.test(entry.to)) return null;
                     const to = entry.to + suffix;
                     // the base plus the suffix can be another word: «رای» + «انه» is «رایانه», «جزئ» + «ی» is «جزئی»
                     if (suffix && isKnown(m[1] + suffix) && !isKnown(to)) return null;

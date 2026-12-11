@@ -14,7 +14,7 @@
 import { toJoined } from "../util/to-joined";
 import { createPatternRule, documentText, PatternResult } from "../util/pattern-rule";
 import { START, END, LETTER, ZWNJ, isNonJoining } from "../util/persian";
-import { spellingCheck, sureHomophone, judgedFix, nonwordRed, nonwordGuess, unaccounted, strangeness, accepted, spellingReady, corpusBucket, nameFirst, inLexicon, spokenInflection, MAX_WORD } from "../util/speller";
+import { spellingCheck, frequentNeighbour, gluedPair, knownSplit, sureHomophone, judgedFix, miHomophone, nonwordRed, nonwordGuess, unaccounted, strangeness, accepted, spellingReady, corpusBucket, nameFirst, inLexicon, spokenInflection, weakNearFrequent, MAX_WORD } from "../util/speller";
 import { spoken, knownish, registerSegments, spokenAt } from "../util/colloquial";
 import { gozarCorrection } from "./gozar";
 import { MISSPELLED, misspelledHomophone } from "./misspellings";
@@ -27,6 +27,9 @@ import arabic from "../dict/arabic.json";
 import multiSpelling from "../dict/multi-spelling.json";
 import { tail1 } from "../util/tail";
 import { gluedWord, brokenWord } from "./glued-words";
+import { commonNoun } from "./word-spacing";
+import hazmAdjectives from "../dict/hazm-adjectives.json";
+import posTags from "../dict/ezafe-pos.json";
 
 /** The book's lists, wrong form → right form: a suggestion is offered in its right form. */
 const LISTED = new Map<string, string>(
@@ -81,14 +84,20 @@ const STRONG_CLOSED = new Set(
     ("توسط فقط شما برای حتی همه خیلی بسیار دیگر دیگه هنوز اصلا واقعا مثلا دقیقا همین همان چرا چطور بدون مثل یعنی " +
         "چند کمی تنها").split(" ")
 );
-/** Words before a name: titles, kin, and places, works and groups by kind («روستای …»، «کوه …»، «مجلۀ …»، «همسر …»). */
+/** Words before a name: titles, and places, works and groups by kind («روستای …»، «کوه …»، «مجلۀ …»). */
 const NAME_CUES = new Set(
-    ("آقای آقا خانم خانوم دکتر مهندس استاد پروفسور کنت ژنرال سرهنگ سردار ملا شیخ حاج حاجی سید میرزا جناب سرکار سر " +
-        "شهر شهرستان استان روستای روستا دهستان بخش کوه رود رودخانه دریاچه جزیره بندر محله تپه دره دشت بند سد پایگاه " +
-        "تئاتر مجله مجلۀ نشریه نشریۀ روزنامه روزنامۀ شرکت گروه تیم باشگاه برند فیلم سریال آلبوم ترانه رمان ایستگاه " +
-        "خیابان میدان بزرگراه کاخ قلعه قلعۀ مسجد امامزاده قبیله طایفه ایل خاندان شهرداری ولسوالی آرامگاه سلطان " +
-        "پدر مادر پسر دختر همسر برادر خواهر فرزند نوه").split(" ")
+    ("آقای آقا خانم خانوم دکتر مهندس استاد پروفسور کنت ژنرال سرهنگ سردار ملا شیخ حاج حاجی سید میرزا جناب سرکار " +
+        "شهرستان استان روستای روستا دهستان کوه رود رودخانه دریاچه جزیره بندر محله تپه دره دشت بند سد پایگاه " +
+        "تئاتر مجله مجلۀ نشریه نشریۀ روزنامه روزنامۀ باشگاه برند سریال آلبوم ترانه رمان ایستگاه " +
+        "خیابان میدان بزرگراه کاخ قلعه قلعۀ مسجد امامزاده قبیله طایفه ایل خاندان شهرداری ولسوالی آرامگاه سلطان").split(" ")
 );
+/** Kin words: after a comma they gloss the name before («اثرط، پدر گرشاسپ»). */
+const KIN = new Set("پدر مادر پسر دختر همسر برادر خواهر فرزند نوه".split(" "));
+/** The words between a name and its Latin spelling: «جاثی، معادل انگلیسی Hercules»، «… یا به لاتین …». */
+const LATIN_GLOSS = new Set("معادل انگلیسی لاتین فرانسوی آلمانی ایتالیایی اسپانیایی روسی به یا با نام تلفظ".split(" "));
+// (1.19.0, the Fable audit: not the everyday words «پدر، مادر، پسر، دختر، همسر، برادر، خواهر، فرزند، نوه، شهر، بخش،
+// گروه، تیم، شرکت، فیلم»: a typo after them got no card, about 26 real errors in 4,000 blog paragraphs. A name after them
+// is known by the name lists themselves. Nor «سر», the English title, an everyday word too)
 /** The end of an Arabic name («رکن الدین»، «عضد الدوله») and the kinship words of one: the next word is a name too. */
 const NAME_LINKS = new Set(["الدین", "الدوله", "السلطنه", "الملک", "السادات", "بن", "ابن", "بنت", "ابو"]);
 const PERSIAN_WORD = new RegExp(`^${LETTER}[${"\\u0621-\\u063A\\u0641-\\u064A\\u06CC\\u06A9\\u06AF\\u067E\\u0686\\u0698\\u0622"}${ZWNJ}]{2,}$`);
@@ -114,14 +123,21 @@ function nameContext(input: string, start: number, end: number, neighbours: bool
     const prev2 = beforeWords[beforeWords.length - 2] ?? "";
     if (NAME_LINKS.has(prev) || ((prev === "نام" || prev === "نامِ") && /^(?:به|با)$/.test(prev2)) || (prev === "به" && prev2 === "موسوم")) return true;
     // «… هزاله نام داشت»، «… استپار، استان بورگس»
-    if (/^\s*(?:نام|نامیده|موسوم|معروف)/.test(input.slice(end)) || /^\s*،\s*(\S+)/.test(input.slice(end)) && cue(input.slice(end).match(/^\s*،\s*([^\s،]+)/)![1])) return true;
+    // (a kin word after the comma still marks one: «اثرط، پدر گرشاسپ»)
+    const apposed = input.slice(end).match(/^\s*،\s*([^\s،]+)/)?.[1];
+    if (/^\s*(?:نام|نامیده|موسوم|معروف)/.test(input.slice(end)) || (apposed && (cue(apposed) || KIN.has(apposed)))) return true;
     if (/\(\s*$/.test(input.slice(0, start)) && /^\s*[)،]/.test(input.slice(end))) return true;
     // «… یاباد روستایی در …»، ««لور دالور» (Lur dalur)» (1.6.5)
     if (/^[\s،]+(?:روستایی|روستای|روستا|دهستانی)(?![\p{L}])/u.test(input.slice(end)) || /^[»"]?\s*\(\s*[A-Za-z]/.test(input.slice(end))) return true;
     // a link or a name joined with a hyphen: «[[ونتنار …»، «گالیسیا-وولینیا»
     if (/(?:\[\[|[\p{L}]-)$/u.test(input.slice(Math.max(0, start - 2), start))) return true;
     const clause = input.slice(end, end + 60).split(/[.!?؟\n]/)[0];
-    if (/[A-Za-z]{3}/.test(clause.split(/[«»"]/)[0])) return true;
+    // (1.19.0, the Fable audit: its Latin spelling right after it, three words on at most; any Latin word in the clause hid
+    // the typos of every sentence with one, «خاسیت در iPhone»)
+    const latin = clause.split(/[«»"]/)[0].match(/^(.*?)[A-Za-z]{3}/);
+    if (latin && latin[1].split(SEP).filter(Boolean).every((x) => LATIN_GLOSS.has(x))) return true;
+    // (a Latin name or acronym in parentheses later in the clause still marks a name: «برشنا شرکت (DABS)»)
+    if (/\(\s*[A-Za-z]{2}/.test(clause)) return true;
     if (/^ال.{3,}/.test(afterWords[0] ?? "")) return true;
     // (a word the lexicon has not, or has seen under eight times: «کوره‌چیکا»)
     if (!neighbours) return false;
@@ -169,8 +185,11 @@ export function recurs(doc: string, w: string): boolean {
 }
 /** `w` twice or more in `input` (as `input.split(w).length > 2`, without the copies). */
 const twice = (input: string, w: string) => {
-    const i = input.indexOf(w);
-    return i >= 0 && input.indexOf(w, i + w.length) >= 0;
+    // as a word of its own, not a piece of another (1.19.0, the Fable audit: «بیمارستا» … «بیمارستان»)
+    const alone = (i: number) => !/[\p{L}\p{M}\u200c]/u.test(input[i - 1] ?? "") && !/[\p{L}\p{M}]/u.test(input[i + w.length] ?? "");
+    let n = 0;
+    for (let i = input.indexOf(w); i >= 0; i = input.indexOf(w, i + w.length)) if (alone(i) && ++n >= 2) return true;
+    return false;
 };
 /**
  * The strong signs of a name, which hold even for a function word run into a word (1.6.5): a first name or the end
@@ -187,8 +206,10 @@ function surelyName(input: string, start: number, end: number): boolean {
     return /[«"(]\s*$/.test(input.slice(Math.max(0, start - 2), start)) && /^\s*[»")]/.test(input.slice(end, end + 2));
 }
 
-const ARABIC_WORDS = new Set("فی الی إلی إلى علی على عن الذی الذین الذين التی هذا هذه إن قال لعل ثم لکم لهم علیه اللهم الا إلا یا انا إنا انما إنما رب ربهم ربنا الله".split(" "));
-const AZERI_WORDS = new Set("بیر ایله اولان ایدی اولوب اوچون اولاراق دئیل دیر کیمی سونرا بیزیم سیزین اونلار اونون ایچین تورکجه ایکی یاشاسین لار لاری لری دن اوز بو له لیک قارشی اونجه اولکه واردیر".split(" "));
+// (1.19.0, the Fable audit: not the words of everyday Persian «یا، علی، علیه، رب، الله، له، بو، دن»: one of them in a sentence
+// hid every typo in it, 17 cards in 4,000 blog paragraphs, nearly all real)
+const ARABIC_WORDS = new Set("فی الی إلی إلى على عن الذی الذین الذين التی هذا هذه إن قال لعل ثم لکم لهم اللهم الا إلا انا إنا انما إنما ربهم ربنا".split(" "));
+const AZERI_WORDS = new Set("بیر ایله اولان ایدی اولوب اوچون اولاراق دئیل دیر کیمی سونرا بیزیم سیزین اونلار اونون ایچین تورکجه ایکی یاشاسین لار لاری لری اوز لیک قارشی اونجه اولکه واردیر".split(" "));
 const PERSIAN_AL = new Set("البته الان الآن الکی الگو الگوی الهام الکترونیک الکترونیکی الماس الهی الا".split(" "));
 /**
  * The words of another language around a word (1.8.0): Arabic (its own letters and marks, its particles, two «ال» words),
@@ -196,8 +217,13 @@ const PERSIAN_AL = new Set("البته الان الآن الکی الگو ال�
  */
 function foreignAround(input: string, start: number, end: number): boolean {
     const around = input.slice(Math.max(0, start - 60), start) + " " + input.slice(end, end + 40);
-    if (/[ةىأإؤۆێەڵڕ\u064C-\u0652]/.test(around)) return true;
+    if (/[ةىإۆێەڵڕ\u064C\u064D]/.test(around)) return true;
     const ws = around.split(/[\s«»"'()\[\]،,:؛.!?؟]+/).map((x) => x.replace(/ي/g, "ی").replace(/ك/g, "ک"));
+    // «أ، ؤ» and the short vowels and «ّ» are the book's own Persian too («تأثیر»، «سؤال»، «معلّم»; 1.19.0, the Fable audit):
+    // a sign of Arabic only on two words around
+    // (one word with them that is no Persian word is a sign too: Azerbaijani «کؤچه»، «گؤزل»)
+    const marked = ws.filter((x) => /[أؤ\u064E-\u0652]/.test(x));
+    if (marked.length >= 2 || marked.some((x) => x.length >= 3 && !inLexicon(x.replace(/[\u064E-\u0652]/g, ""), true) && !isKnown(x.replace(/[\u064E-\u0652]/g, "")))) return true;
     if (ws.some((x) => ARABIC_WORDS.has(x) || AZERI_WORDS.has(x))) return true;
     if (ws.filter((x) => /^[وفب]?ال../.test(x) && !PERSIAN_AL.has(x)).length >= 2) return true;
     return ws.filter((x) => /ه\u200c$/.test(x)).length >= 2;
@@ -220,9 +246,29 @@ export const STRANGE = 24;
  * surprising three letters for a letter model of the lexicon over STRANGE; not an Arabic form («…وا»، a letter of
  * Arabic's own), not a verb with «می» (a spoken form), not beside a name or in a sentence of another language.
  */
-function strange(m: RegExpExecArray): { message: string; fix: false } | null {
+/**
+ * A word let off as a rare piece with endings or a spoken form, one sure slip from a frequent word (1.19.1, the owner:
+ * «نموته»، «برجورد» got no card, «نمونه»، «برخورد»): a guess, yellow.
+ */
+function weakNear(m: RegExpExecArray): { message: string; replacement: string; fix: false } | null {
     const w = m[0];
-    if (!unaccounted(w) || /[ءأإؤئ]/.test(w) || /وا$|^ن?می/.test(w) || arabicArticle(w)) return null;
+    const near = weakNearFrequent(w);
+    if (!near) return null;
+    const start = m.index;
+    const end = start + w.length;
+    if (spokenAt(registerSegments(m.input), start) && spokenInflection(w)) return null;
+    if (twice(m.input, w) || recurs(documentText(), w) || nameContext(m.input, start, end, "list") || surelyName(m.input, start, end) || foreignAround(m.input, start, end)) return null;
+    const to = written(near) ?? near;
+    return to !== w ? { message: `«${w}» احتمالاً غلط است؛ شاید «${to}»`, replacement: to, fix: false } : null;
+}
+function strange(m: RegExpExecArray): { message: string; replacement?: string; fix: false } | null {
+    const w = m[0];
+    // two frequent words run together («کتابخوب»، «برایمن»; 1.19.0, the Fable audit): a yellow card with the two words
+    const pair = gluedPair(w);
+    if (!pair && !unaccounted(w)) return weakNear(m);
+    // (1.19.0, a reader: «می‌طونستم» got no card: a verb with «می» is no longer let off; the spoken ones are known to
+    // spokenInflection)
+    if (/[ءأإؤئ]/.test(w) || /وا$/.test(w) || arabicArticle(w)) return null;
     const start = m.index;
     const end = m.index + w.length;
     // a name by what is around it (but not for the unknown words around it: the owner's «کمل الصالرتنر گنم»)
@@ -233,11 +279,15 @@ function strange(m: RegExpExecArray): { message: string; fix: false } | null {
     if (/^\s*(?:\(|(?:،\s*)?(?:یک\s+)?(?:روستا|شهر|شهرستان|بخش|دهستان|ایستگاه|منطقه)(?![\p{L}]))/u.test(m.input.slice(end, end + 30))) return null;
     const prevWord = tail1(m.input, start, /\s/, /[\p{L}\u200c]/u).match(/([\p{L}\u200c]+)\s+$/u)?.[1] ?? "";
     if (prevWord && (isKnown(prevWord + w) || isKnown(prevWord + ZWNJ + w))) return null;
+    // a piece of a verb with «می» broken by spaces: that card («نمی تو انم»; 1.19.1)
+    const miBefore = m.input.slice(Math.max(0, start - 16), start).match(/(?:^|[^\p{L}\u200c])ن?می((?: \p{L}{1,4}){0,2}) $/u);
+    if (miBefore && verbForm((miBefore[1].replace(/ /g, "") + w).replace(/ي/g, "ی").replace(/ك/g, "ک"))) return null;
     // a piece of a word broken by a space: the broken-word card («اصطلا حات»)
     const nextWord = m.input.slice(end).match(/^ ([\p{L}\u200c]+)/u)?.[1] ?? "";
     if ((nextWord && brokenWord(w, nextWord)) || (prevWord && brokenWord(prevWord, w))) return null;
     // 1.17.0 (the owner: «ماع»، «مکخ»، «چرپند» got no card): every such word gets a yellow card, not only the strange-looking
     // ones; yellow, not red: in Wikipedia most of them are names and foreign words
+    if (pair) return { message: `«${w}» در واژه‌نامه نیست؛ شاید دو کلمۀ چسبیده است: «${pair.join(" ")}»`, replacement: pair.join(" "), fix: false };
     if (strangeness(w) >= STRANGE) return { message: `«${w}» در هیچ واژه‌نامه‌ای نیست و شبیه هیچ واژۀ فارسی‌ای نیست؛ درست نوشته شده؟`, fix: false };
     return { message: `«${w}» در هیچ واژه‌نامه‌ای نیست؛ اگر نام یا واژۀ بیگانه نیست، احتمالاً غلط است.`, fix: false };
 }
@@ -248,6 +298,9 @@ const S_PREP = "دستور خط، «حروف اضافۀ ساده و مرکّب»
 const S_RA = "دستور خط، «را»، ص ۳۳";
 const S_OCR = "غلط‌یاب (کلمه‌های چسبیده و شکستۀ متن‌های اسکن‌شده؛ در دستور خط نیامده)";
 const LETTERS = "\\u0621-\\u063A\\u0641-\\u064A\\u0671-\\u06D3\\u06CC\\u06A9\\u06AF\\u067E\\u0686\\u0698";
+// after a broken word's last lone letter («نمی اف تا. د»): the end, a mark, or another word that is no abbreviation's
+// letter («… د و رفت»، 1.21.0; before it only the end and marks other than a dot); a dot only when no lone letter follows («ج. ا. ا»)
+const DOT_AFTER = new RegExp(`^(?:\\s*$|\\s*[!?؟،؛:)»…\\n]|\\.(?!\\s*[${LETTERS}](?![${LETTERS}${ZWNJ}]))|[ \u00A0]+[${LETTERS}]{2,}|[ \u00A0]+و(?![${LETTERS}${ZWNJ}.]))`);
 /** Pieces that other rules join or space: «می رود»، «کتاب ها»، «بزرگ تر». */
 const AFFIX_BEFORE = new Set(["می", "نمی", "بی", "نا", "هم", "غیر", "پیش", "پس", "فرا", "فرو", "باز", "در", "بر", "ور", "وا"]);
 const AFFIX_AFTER = new Set(["ها", "های", "هایی", "هایم", "هایت", "هایش", "هایمان", "هایتان", "هایشان", "تر", "ترین", "تری", "ای", "ام", "ات", "اش", "اند", "ایم", "اید", "است", "ی", "یی", "گر", "گری", "وار", "واری", "ستان", "مند", "مندی", "گاه", "انه", "دان"]);
@@ -276,15 +329,64 @@ function glued(m: RegExpExecArray, inSpoken: boolean): PatternResult | null {
     if (g.weak && (twice(m.input, w) || recurs(documentText(), w))) return null;
     const ra = / را$/.test(g.to);
     const source = ra ? S_RA : g.to.startsWith("به") ? S_BE : S_PREP;
+    // a frequent word one sure slip away (1.19.0 review: «تامن» is «تأمین» more likely than «تا من»; «باطلاق» «باتلاق»): a guess, both
+    // (not after «و», the spacing rule's red: «وراست» is «و راست»)
+    const near = g.to.startsWith("و ") ? null : frequentNeighbour(w);
+    const fn = near ? written(near) ?? near : null;
+    if (fn && !g.to.includes(fn)) return { message: `«${w}» احتمالاً غلط است؛ شاید ${or([fn, g.to, ...g.others])}`, replacement: fn, alternatives: [g.to, ...g.others], fix: false, source };
     if (g.guess) return { message: `«${w}» در واژه‌نامه نیست؛ شاید ${or([g.to, ...g.others])}`, replacement: g.to, alternatives: g.others, fix: false, source };
     const what = ra ? "«را» کلمۀ جداست" : "حرف اضافه یا ربط کلمۀ جداست";
     return { message: `«${w}» دو کلمۀ چسبیده است؛ ${what}: ${or([g.to, ...g.others])}`, replacement: g.to, alternatives: g.others, choice: true, source };
+}
+
+/** Adjectives: Hazm's list and the words Hazm's corpus tags AJ («سفید»، «قرمز»). */
+const ADJECTIVES = new Set<string>([...hazmAdjectives.adjectives, ...Object.entries((posTags as { tags: Record<string, string> }).tags).filter(([t]) => t.split(",").includes("AJ")).flatMap(([, ws]) => ws.split(" "))]);
+/** Words Hazm's corpus tags NUM too: an ordinal after a name («آلیه سوم»، the third aliyah) is no adjective of a noun. */
+const NUMBERISH = new Set<string>(Object.entries((posTags as { tags: Record<string, string> }).tags).filter(([t]) => t.split(",").includes("NUM")).flatMap(([, ws]) => ws.split(" ")));
+const S_EZAFE = "دستور خط، «کسرۀ اضافه»، ص ۴۷";
+/**
+ * The ezafe written «ه» (1.19.0, a reader: «کتابه سفید را بده من» got no card): a common noun + «ه», an adjective, «را»
+ * right after it; the noun frequent (Wikipedia 512 times at least) and the form with «ه» rare (under 32 times: not «زیره»، «دره»).
+ * A guess, yellow (review: spoken, «دختره خوشگل را دیدم» is «the girl», and without «را» right after the adjective the
+ * «ه» was «است»: «حروف حساسه ممکنه»). The site keeps this card on a word of the colloquial bank («کتابه»).
+ */
+function heEzafe(m: RegExpExecArray): PatternResult | null {
+    const x = m[1];
+    const next = m[2];
+    if (!spellingReady() || x.endsWith("ه") || !commonNoun(x) || isKnown(x + "ه") || !ADJECTIVES.has(next) || NUMBERISH.has(next)) return null;
+    if ((corpusBucket(x) ?? -1) < 9 || (corpusBucket(x + "ه") ?? -1) > 4 || verbForm(next)) return null;
+    // «را» right after the adjective: the noun phrase is the object («کتابه سفید را»), not «خوبه اقدام کن»، «حساسه ممکنه»
+    if (!/^ را(?![\p{L}\u200c])/u.test(m.input.slice(m.index + x.length + 2 + next.length))) return null;
+    // (a spoken sentence too: the spoken «the book» takes its «ه» after the adjective, «کتاب سفیده»)
+    if (foreignAround(m.input, m.index, m.index + x.length + 1)) return null;
+    return { message: `اگر «ه» کسرۀ اضافه است، با «ه» نوشته نمی‌شود: «${x} ${next}» (یا با کسره «${x}\u0650 ${next}»)`, replacement: x, alternatives: [x + "\u0650"], end: x.length + 1, fix: false, source: S_EZAFE };
 }
 
 /** A spoken word written as another, rarer one (1.18.0): the spoken spelling. */
 const SPOKEN_AS_OTHER = new Map([["ولا", "والا"]]);
 
 const SOURCE = "غلط‌یاب (واژه‌نامۀ ساخته‌شده از ویکی‌پدیای فارسی؛ در دستور خط نیامده)";
+
+/**
+ * A dot between two runs of letters that is a slip inside one word (1.19.0): the word as it should be, or null. «می.شود» →
+ * «می‌شود»، «گروه.های» → «گروه‌های»، «شده.است» → «شده است»، «به.ویژه» → «به‌ویژه»، «ارکس.تر» → «ارکستر»; never «رفت.او».
+ * The punctuation rule asks it too, not to put a space after such a dot.
+ */
+export function dotInWord(rawA: string, rawB: string): string | null {
+    if (!spellingReady()) return null;
+    const a = rawA.replace(/ي/g, "ی").replace(/ك/g, "ک");
+    const b = rawB.replace(/ي/g, "ی").replace(/ك/g, "ک");
+    if (/^ن?می$/.test(a)) return verbForm(b) ? a + ZWNJ + b : null;
+    // (two pieces of two letters: initials, «ای.ام. ارانسکی»، «سی.ام کوری»; but «آن.ها»)
+    if (a.length <= 2 && b.length <= 2 && b !== "ها") return null;
+    const word = (x: string) => isKnown(x) || (corpusBucket(x) ?? -1) >= 10;
+    if (b === "است") return word(a) && !verbForm(a) ? a + " " + b : null;
+    if (/^(?:ها|های|هایی|هایم|هایت|هایش|هایمان|هایتان|هایشان|اند|ای|ایم|اید)$/.test(b)) return word(a) && !verbForm(a) ? a + ZWNJ + b : null;
+    const w = written(a + b);
+    if (w === a + ZWNJ + b) return w;
+    if ((corpusBucket(a + b) ?? -1) >= 10 && (isKnown(a + b) || inLexicon(a + b)) && !isKnown(a) && !isKnown(b)) return w ?? a + b;
+    return null;
+}
 
 export default createPatternRule(() => ({
     source: SOURCE,
@@ -307,12 +409,16 @@ export default createPatternRule(() => ({
                     const sw = SPOKEN_AS_OTHER.get(m[0]);
                     if (sw && !foreignAround(m.input, m.index, m.index + m[0].length) && !/(?:اهل|ولای|و)\s+$/.test(m.input.slice(Math.max(0, m.index - 8), m.index)) && !/^\s*(?:و|ولا)(?![\p{L}])/u.test(m.input.slice(m.index + m[0].length)))
                         return { message: `«${m[0]}» در گفتار به معنای «والله» درست «${sw}» است`, replacement: sw, fix: false };
-                    if (inLexicon(m[0], true)) return null;
+                    // a rare form of the lexicon one sure slip from a frequent word (1.19.1, the owner: «منن» got no card, «متن»):
+                    // a guess, yellow (the forms in no list: strange)
+                    if (inLexicon(m[0], true)) return gozarCorrection(m[0]) || MISSPELLED.has(m[0]) || misspelledHomophone(m[0]) || handledByShortcuts(m[0]) ? null : weakNear(m);
                 }
                 // the same unknown word twice in a paragraph is a name or a term, not a typo; in the whole text too (1.6.5:
                 // on held-out Wikipedia articles, a word that came back elsewhere in its article was the article's name or
                 // term 17 times in 19: «باباکو»، «گذرداد»، «دردوک»), also with a plural ending («اسکارن» … «اسکارنهایی»)
-                if (twice(m.input, m[0]) || recurs(documentText(), m[0])) return null;
+                // (1.19.0, the Fable audit: a typo the writer repeats is a typo too: the sure corrections below — a homophone, a
+                // judged form, a «می» verb, a word that exists nowhere — are no longer let off, only the guesses after them)
+                const again = twice(m.input, m[0]) || recurs(documentText(), m[0]);
                 // the gozar and misspellings rules correct these with the book's page
                 if (gozarCorrection(m[0]) || MISSPELLED.has(m[0]) || misspelledHomophone(m[0]) || handledByShortcuts(m[0])) return null;
                 // a spoken form («چمدون‌های»، «میگه»، «خانما»، «کلاهتو»): fine in a spoken sentence; in a
@@ -327,16 +433,16 @@ export default createPatternRule(() => ({
                 const run = spellingReady() && accepted(m[0]) ? null : m[0].match(/^(با|از|به|که|تو|رو|این|اون|یه|در)(.{3,})$/);
                 const rest = run ? spoken(run[2]) : null;
                 // «تومنو» (1.6.15): also «تومن» + «و» → «تومن رو»; «تومنی»، «تومنیا»: a word as written, no card
-                const j = run && run[1] === "تو" ? toJoined(m[0], "تو " + run[2], m.input, m.index) : null;
+                const j = run && run[1] === "تو" && !again ? toJoined(m[0], "تو " + run[2], m.input, m.index) : null;
                 if (j?.none) return null;
                 if (j) return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «تو ${run![2]}» یا «${j.word} رو»`, replacement: j.first, alternatives: [j.second], fix: false };
-                if (run && rest && !rest.hint) {
+                if (run && rest && !rest.hint && !again) {
                     const two = run[1] + " " + run[2];
                     return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «${two}»`, replacement: two, fix: false };
                 }
                 // a closed list of three-letter misspellings of frequent words, found in the blogs and Wikipedia (1.6.5)
                 const closed = THREE_LETTER.get(m[0]);
-                if (closed && spellingReady() && !accepted(m[0])) return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «${closed}»`, replacement: closed, alternatives: [], fix: false };
+                if (closed && !again && spellingReady() && !accepted(m[0])) return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «${closed}»`, replacement: closed, alternatives: [], fix: false };
                 // a homophone letter swapped, sure (1.14.0, sureHomophone): red, unless the word is a name or a word of
                 // another language by what is around it
                 const homo = sureHomophone(m[0]);
@@ -350,18 +456,36 @@ export default createPatternRule(() => ({
                 const jf = judgedFix(m[0]);
                 const jPrev = m.input.slice(Math.max(0, m.index - 25), m.index).match(/([\p{L}\u200c]+) $/u)?.[1] ?? "";
                 const jNext = m.input.slice(m.index + m[0].length).match(/^ ([\p{L}\u200c]+)/u)?.[1] ?? "";
-                const jBroken = (jNext && brokenWord(m[0], jNext)) || (jPrev && brokenWord(jPrev, m[0]));
+                // (or the second part of a compound split by a space: «جست وجوی» is the spaced-compounds rule's, not «وجوی» ←
+                // «جست‌وجوی»; 1.19.0)
+                const jBroken = (jNext && brokenWord(m[0], jNext)) || (jPrev && brokenWord(jPrev, m[0])) || (jPrev && (isKnown(jPrev + ZWNJ + m[0]) || inLexicon(jPrev + m[0]) || jf?.replace(/\u200c/g, "") === jPrev + m[0]));
                 if (jf && !jBroken && !nameContext(m.input, m.index, m.index + m[0].length, "list") && !surelyName(m.input, m.index, m.index + m[0].length) && !foreignAround(m.input, m.index, m.index + m[0].length)) {
                     const to = written(jf) ?? jf;
                     if (to !== m[0]) return { message: `«${m[0]}» غلط املایی است؛ درستش «${to}» است`, replacement: to, choice: true };
                 }
-                const nw = inSpoken || /(?:^|[\s\u200c])ن?می\s+$/.test(m.input.slice(Math.max(0, m.index - 5), m.index)) ? null : nonwordRed(m[0]);
+                // a verb with «می» one sure homophone letter from a known verb, also a spoken one (1.19.0, a reader:
+                // «می‌طونستم» ← «می‌تونستم»): red, a button, in spoken sentences too
+                const mh = miHomophone(m[0]);
+                if (mh && !foreignAround(m.input, m.index, m.index + m[0].length)) {
+                    const to = written(mh) ?? mh;
+                    if (to !== m[0]) return { message: `«${m[0]}» غلط املایی است و یک حرف هم‌صدا جابه‌جا شده: «${to}»`, replacement: to, choice: true };
+                }
+                // two frequent words run together («منرفتم»; 1.19.0, the Fable audit): no red typo fix («می‌رفتم» was offered)
+                const pairHere = gluedPair(m[0]);
+                const split2 = knownSplit(m[0]);
+                const nw = inSpoken || pairHere || /(?:^|[\s\u200c])ن?می\s+$/.test(m.input.slice(Math.max(0, m.index - 5), m.index)) ? null : nonwordRed(m[0]);
                 if (nw && !nameContext(m.input, m.index, m.index + m[0].length, "list") && !surelyName(m.input, m.index, m.index + m[0].length) && !foreignAround(m.input, m.index, m.index + m[0].length)) {
                     const to = written(nw.to) ?? nw.to;
                     // a word broken by a space («اصطلا حات»، «جتماعی» after «ا»): the spacing rules, not a typo
                     const before = m.input.slice(Math.max(0, m.index - 20), m.index).match(/([\p{L}\u200c]+)[ \u200c]$/u)?.[1] ?? "";
                     const after = m.input.slice(m.index + m[0].length).match(/^[ \u200c]([\p{L}\u200c]+)/u)?.[1] ?? "";
                     const broken = (before && inLexicon(before + m[0])) || (after && inLexicon(m[0] + after));
+                    // a word the text repeats: a name 3 times in 4 («ساخو» … «ساخو», the footballer): a guess, yellow
+                    if (to !== m[0] && !broken && again) return { message: `«${m[0]}» در واژه‌نامه نیست؛ اگر نام نیست، شاید «${to}»`, replacement: to, fix: false };
+                    if (to !== m[0] && !broken && split2) {
+                        const two = split2.join(" ");
+                        return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید ${[two, to].map((x) => `«${x}»`).join(" یا ")}`, replacement: two, alternatives: [to], fix: false };
+                    }
                     if (to !== m[0] && !broken) {
                         // red, a button; not made by «درست‌کن» until it is measured right every time (1.15.0: right on 35 of 39
                         // new red cards on blogs, 11 of 17 on Wikipedia, where the rest were names)
@@ -370,8 +494,9 @@ export default createPatternRule(() => ({
                         return { message: `«${m[0]}» در فارسی واژه نیست؛ درستش ${[to, ...others].map((x) => `«${x}»`).join(" یا ")} است`, replacement: to, alternatives: others, choice: true };
                     }
                 }
+                if (again) return null;
                 // one letter changed for another (1.15.0): a guess, yellow, beside no name
-                const guess = inSpoken ? null : nonwordGuess(m[0]);
+                const guess = inSpoken || pairHere ? null : nonwordGuess(m[0]);
                 if (guess && !nameContext(m.input, m.index, m.index + m[0].length, "list") && !surelyName(m.input, m.index, m.index + m[0].length) && !foreignAround(m.input, m.index, m.index + m[0].length)) {
                     const to = written(guess) ?? guess;
                     if (to !== m[0]) return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «${to}»`, replacement: to, fix: false };
@@ -407,6 +532,11 @@ export default createPatternRule(() => ({
                     fix: false
                 };
             }
+        },
+        {
+            // the ezafe written «ه»: «کتابه سفید را» (1.19.0)
+            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}])([${LETTERS}]{2,})ه(?= ([${LETTERS}${ZWNJ}]+))`, "g"),
+            check: heEzafe
         },
         {
             // a kashida left over from a dash, glued to the end of a word (1.16.0): «کردـ کدخدا»، «سیرـ»
@@ -469,6 +599,96 @@ export default createPatternRule(() => ({
             // a numbering written with a kashida (1.16.0): «۳ـگیاه‌ها»، «۲ـ آتش» → «۳- گیاه‌ها» (the owner's form)
             pattern: new RegExp(`(?<=[۰-۹0-9])\\u0640+[^\\S\\n]*(?=[${LETTERS}])`, "g"),
             check: () => (spellingReady() ? { message: "پس از عدد شماره، خط تیره و یک فاصله می‌آید، نه کشیده: «۳- …»", replacement: "- ", source: S_OCR } : null)
+        },
+        {
+            // a word broken in three pieces or more (1.19.0, a reader: «نمی اف تا. د» is «نمی‌افتاد»): short pieces (four
+            // letters at most), one a lone letter, that make one frequent word together; a dot is let in only before a
+            // last lone letter («تا. د»), not between sentences («آن. چه»، «ما. در») nor in an abbreviation («ج. ا. ا»)
+            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}\u0640.])[${LETTERS}]{1,4}(?:(?: |\\. )[${LETTERS}]{1,4}){2,7}(?![${LETTERS}${ZWNJ}\u0640])`, "g"),
+            check: (m) => {
+                if (!spellingReady()) return null;
+                const parts = [...m[0].matchAll(new RegExp(`[${LETTERS}]+`, "g"))].map((p) => ({ w: p[0], at: p.index! }));
+                // the longest span first, from each start
+                for (let i = 0; i < parts.length - 2; i++)
+                    for (let j = parts.length - 1; j > i + 1; j--) {
+                        const span = parts.slice(i, j + 1);
+                        const from = span[0].at;
+                        const to = span[span.length - 1].at + span[span.length - 1].w.length;
+                        const text = m[0].slice(from, to);
+                        const dot = text.includes(".");
+                        if (dot && !(text.indexOf(".") === text.lastIndexOf(".") && new RegExp(`\\. [${LETTERS}]$`).test(text) && DOT_AFTER.test(m.input.slice(m.index + to)))) continue;
+                        if (!span.some((p, k) => p.w.length === 1 && !(p.w === "و" && k > 0 && k < span.length - 1))) continue;
+                        // (no frequent word of three letters or more after the first piece: «رسید ه است» is «رسیده است»)
+                        if (span.slice(1).some((p) => p.w.length >= 3 && (corpusBucket(p.w) ?? -1) >= 12)) continue;
+                        const joined = span.map((p) => p.w).join("").replace(/ي/g, "ی").replace(/ك/g, "ک");
+                        const mi = /^ن?می/.test(joined) && verbForm(joined.replace(/^ن?می/, ""));
+                        if (!(mi ? (corpusBucket(joined.replace(/^ن?می/, "")) ?? -1) >= 10 : (corpusBucket(joined) ?? -1) >= 10 && (isKnown(joined) || inLexicon(joined)))) continue;
+                        if (foreignAround(m.input, m.index + from, m.index + to)) return null;
+                        // (an ending after «ه» takes a ZWNJ: «منطق ه ای» → «منطقه‌ای»)
+                        const fix = (written(joined) ?? joined).replace(/(.{2,}ه)(ای|ایی|ها|های|هایی)$/, "$1\u200c$2");
+                        return { message: `«${text}» یک کلمه است که فاصله${dot ? " و نقطه" : ""} تکه‌تکه‌اش کرده: «${fix}»`, replacement: fix, start: from, end: to, choice: true, source: S_OCR };
+                    }
+                return null;
+            }
+        },
+        {
+            // a verb with «می/نمی» broken in pieces by spaces, every piece a word (1.19.1, the owner: «نمی اف تا» got no card;
+            // the check above wants a lone letter): «می/نمی» on its own, then short pieces (four letters at most) that make a
+            // frequent verb together («نمی اف تد» → «نمی‌افتد»: red, a button), or one with a letter put at the end («نمی اف تا»
+            // → «نمی‌افتاد»: a guess, yellow). «می» before a verb is the mi-prefix rule's («می رود»)
+            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}ـ])(ن?می) ([${LETTERS}]{1,4}(?: [${LETTERS}]{1,4}){0,2})(?![${LETTERS}${ZWNJ}ـ])`, "g"),
+            check: (m) => {
+                if (!spellingReady()) return null;
+                const pieces = m[2].split(" ");
+                const first = pieces[0].replace(/ي/g, "ی").replace(/ك/g, "ک");
+                // a whole verb after «می»: the mi-prefix rule («می رود»); a spoken one is no broken word to guess at («می کنن و»)
+                if (verbForm(first)) return null;
+                const saidFirst = spokenInflection(m[1] + first) || spokenInflection("می" + first);
+                // a lone letter after: the check above («نمی اف تا. د»)
+                if (new RegExp(`^\\.? [${LETTERS}](?![${LETTERS}${ZWNJ}])`).test(m.input.slice(m.index + m[0].length))) return null;
+                // (seen alone or with «می» 32 times at least, «توانم»; a guess 512 times: «افتاد»)
+                const frequent = (v: string | null, min = 9) => !!v && Math.max(corpusBucket(v) ?? -1, corpusBucket("می" + v) ?? -1, corpusBucket("نمی" + v) ?? -1) >= min;
+                // the longest span first
+                for (let k = pieces.length; k >= 1; k--) {
+                    const span = pieces.slice(0, k);
+                    const rest = span.join("").replace(/ي/g, "ی").replace(/ك/g, "ک");
+                    if (rest.length < 3) continue;
+                    const end = m[1].length + 1 + span.join(" ").length;
+                    const text = m[0].slice(0, end);
+                    let fix: string | null = null;
+                    let sure = false;
+                    const v = k > 1 ? verbForm(rest) : null;
+                    // a spoken verb: one piece is the mi-prefix rule's («می کنن»); pieces of one are joined («نمی اف تا» ← «نمی‌افتا»)
+                    const said = spokenInflection(m[1] + rest) || spokenInflection("می" + rest);
+                    if (v && frequent(v, 5)) {
+                        fix = v;
+                        sure = true;
+                    } else if (!saidFirst && (!said || k > 1)) {
+                        const found = [...new Set([..."دمیتن"].map((c) => verbForm(rest + c)).filter((x): x is string => frequent(x)))];
+                        if (found.length === 1) fix = found[0];
+                        else if (said) fix = rest;
+                    }
+                    if (!fix) continue;
+                    if (foreignAround(m.input, m.index, m.index + end)) return null;
+                    const to = m[1] + ZWNJ + fix;
+                    const also = said && fix !== rest ? [m[1] + ZWNJ + rest] : [];
+                    return sure
+                        ? { message: `«${text}» یک کلمه است که فاصله تکه‌تکه‌اش کرده: «${to}»`, replacement: to, end, choice: true, source: S_OCR }
+                        : { message: `«${text}» کلمه‌ای است که فاصله تکه‌تکه‌اش کرده؛ شاید ${[to, ...also].map((x) => `«${x}»`).join(" یا ")}`, replacement: to, alternatives: also, end, fix: false, source: S_OCR };
+                }
+                return null;
+            }
+        },
+        {
+            // a dot inside a word (1.19.0): «می.شود»، «گروه.های»، «به.ویژه» (a dot for the ZWNJ), «ارکس.تر»; one dot, not
+            // a chain («او.سی.ال.سی») nor a missing space after a full stop («رفت.او»)
+            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}\u0640.])([${LETTERS}]{2,})\\.([${LETTERS}]{2,})(?![${LETTERS}${ZWNJ}\u0640])(?!\\.[${LETTERS}])`, "g"),
+            check: (m) => {
+                if (!spellingReady()) return null;
+                const fix = dotInWord(m[1], m[2]);
+                if (!fix || foreignAround(m.input, m.index, m.index + m[0].length)) return null;
+                return { message: `نقطه درون کلمه افتاده است: «${fix}»`, replacement: fix, choice: true, source: S_OCR };
+            }
         },
         {
             // a word broken in two by a space (1.16.0): «کتا بخانه» → «کتابخانه»

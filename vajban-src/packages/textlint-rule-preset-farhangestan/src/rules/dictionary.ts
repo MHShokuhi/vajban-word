@@ -20,8 +20,8 @@ import { createPatternRule } from "../util/pattern-rule";
 import { START, END, WORD, ZWNJ, NON_JOINING, toPersianDigits } from "../util/persian";
 import { FARHANG, FARHANG_OVERRIDES, BOOK_JOINED } from "../util/words";
 import { PRODUCTIVE_STEMS } from "./joined-words";
-import { isKnown } from "../util/words";
-import { corpusBucket } from "../util/speller";
+import { isKnown, pronouncedHe, TITLES } from "../util/words";
+import { corpusBucket, nameFirst } from "../util/speller";
 
 /**
  * A common word with a pronoun or the spoken «را» run on («پسرو» = «پسر» + «و»، «چشمشو» = «چشم» + «ش» +
@@ -79,6 +79,13 @@ export default createPatternRule(() => ({
             check: (m) => {
                 const word = m[0];
                 if (BOOK_JOINED.has(word) || HOMOGRAPHS.has(word) || ASKED_ELSEWHERE.has(word)) return null;
+                // a surname after a title or a first name: the farhang's spelling is not the family's («دکتر آبتین گلکار»، the
+                // book's own list of its helpers; 1.19.0, the Fable audit)
+                const before = m.input.slice(Math.max(0, m.index - 40), m.index).match(/(?:([\p{L}\u200c]+) )?([\p{L}\u200c]+) $/u);
+                if (before && (TITLES.has(before[2]) || TITLES.has(before[1] ?? "") || (nameFirst(before[2]) && (corpusBucket(before[2]) ?? 0) < 13))) return null;
+                // «کوهها»: «ها» after a pronounced «ه» is the book's own form too («چاهها/ چاه‌ها، کوهها/ کوه‌ها»، ص ۴۰)
+                const ha = word.match(/^(.+ه)های?$/);
+                if (ha && pronouncedHe(ha[1])) return null;
                 const key = word.replace(new RegExp(ZWNJ, "g"), "");
                 // «خانه ایکه»: the indefinite «ای» of «خانه» and «که» («خانه‌ای که»), not «ای‌که» (1.14.0)
                 if (key === "ایکه" && /[^\s]ه $/.test(m.input.slice(0, m.index))) {

@@ -98,8 +98,9 @@ export default createPatternRule(() => ({
             check: () => ({ message: "پیش از تنوین نصب، همزه روی کرسی می‌نشیند: «ئاً»", replacement: "ئاً" })
         },
         {
-            // «ابتداءً»، «استثناءً»: tanvin on the bare hamza → «ابتدائاً»
-            pattern: new RegExp(`(?<=${LETTER})ء\\u064Bا?`, "g"),
+            // «ابتداءً»، «استثناءً»: tanvin on the bare hamza → «ابتدائاً»; not an Arabic phrase run on: the book's own
+            // table writes «ءً» in «بناءًعلی‌هذا» (1.19.0, the Fable audit)
+            pattern: new RegExp(`(?<=${LETTER})ء\\u064Bا?(?!${LETTER})`, "g"),
             check: () => ({ message: "پیش از تنوین نصب، همزه روی کرسی می‌نشیند و تنوین روی الف: «ئاً»", replacement: "ئاً" })
         },
         {

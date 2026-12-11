@@ -306,8 +306,10 @@ export async function lintText(kernel: Kernel, text: string, s: Settings, forFix
  * in any sentence (in a written one it gets its written form as a recommendation instead, spoken-word).
  * A certain error (red) stays: the bank has none.
  */
+// 1.19.0: «کتابه سفید را» is the spoken «the book» only without «را» right after the adjective, so the bank's «کتابه» says nothing here
+const HE_EZAFE = /^[\u2062-\u2064]*اگر «ه» کسرۀ اضافه است، با «ه» نوشته نمی‌شود/;
 function bankQuiet(text: string, m: Msg): boolean {
-    if (!BANK_QUIET.has(m.ruleId) || isCertainMsg(m)) return false;
+    if (!BANK_QUIET.has(m.ruleId) || isCertainMsg(m) || HE_EZAFE.test(m.message)) return false;
     const [s, e] = wordAround(text, m.range[0], m.range[1]);
     return inBank(text.slice(s, e));
 }

@@ -176,6 +176,32 @@ export default createPatternRule(() => ({
             }
         },
         {
+            // «حالیست» → «حالی است» (1.21.0, a comparison with another checker): after a word ending in «ی», «است» keeps its «ا»
+            // and stands apart. A closed list of common words: «-یست» is also «ایرانیست»، «کارتونیست» (a follower, a player)
+            pattern: new RegExp(`${START}(در ?حالی|دیگری|چیزی|کسی|جایی|کافی|باقی|کاری|روزی|وقتی|راهی|حرفی)ست${END}`, "g"),
+            check: (m) => ({
+                message: `پس از «ی»، «است» جدا و با «ا» نوشته می‌شود: «${m[1]} است»`,
+                replacement: m[1] + " است",
+                source: "دستور خط، «مجموعۀ ام، ای، است، ایم، اید، اند»، ص ۴۲"
+            })
+        },
+        {
+            // «سد» before money or a percent is the number «صد» (1.21.0, a comparison with another checker: «سد هزار تومان»):
+            // red only right before money or a percent («سد تومان»، «سد درصد»); with «هزار/میلیون/میلیارد» between («سد هزار تومان»)
+            // or before a counted word a yellow guess; nothing after a word that speaks of a dam or counts dams («این سد هزار
+            // هکتار»، «ساخت سد سال ۱۳۵۰»، «هزینهٔ هر سد میلیارد تومان»، «این دو سد هزار میلیارد تومان»)
+            pattern: new RegExp(`${START}سد(?= ((?:(?:هزار|میلیون|میلیارد) ){0,2})(تومان|تومن|ریال|دلار|یورو|درصد|نفر|برابر|سکه)${END})`, "g"),
+            check: (m) => {
+                const before = m.input.slice(Math.max(0, m.index - 12), m.index);
+                if (/(?:^|[^\p{L}\u200c])(?:این|آن|همین|همان|ساخت|احداث|پشت|دریاچه|دریاچهٔ|دریاچۀ|مخزن|آب|تاج|بدنه|بدنهٔ|بدنۀ|هر|یک|دو|سه|چند|[0-9۰-۹]+)[\s\u200c]*$/u.test(before)) return null;
+                // red only right before money or a percent («سد تومان»); with «هزار/میلیون/…» between, or a counted word, a guess
+                const sure = !m[1] && /^(?:تومان|تومن|ریال|دلار|یورو|درصد)$/.test(m[2]);
+                return sure
+                    ? { message: "«صد» (عدد) با «ص» نوشته می‌شود؛ «سد» یعنی بند آب", replacement: "صد", source: "فرهنگ املایی خطّ فارسی" }
+                    : { message: "اگر عدد است، «صد» با «ص» نوشته می‌شود؛ «سد» یعنی بند آب", replacement: "صد", fix: false, source: "فرهنگ املایی خطّ فارسی" };
+            }
+        },
+        {
             // «گزاشتم» → «گذاشتم»، «گزشته» → «گذشته» (1.6.0)
             pattern: GOZASHT,
             check: (m) => {

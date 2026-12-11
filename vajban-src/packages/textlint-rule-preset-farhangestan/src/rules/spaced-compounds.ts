@@ -17,9 +17,11 @@ import { START, END, ZWNJ, WORD, WORD_CHAR, LETTER, toPersianDigits } from "../u
 import data from "../dict/spaced-compounds.json";
 import commonNouns from "../dict/hazm-common-nouns.json";
 import { isKnown } from "../util/words";
+import { corpusBucket } from "../util/speller";
 import { registerSegments, spokenAt } from "../util/colloquial";
 import hazmAdjectives from "../dict/hazm-adjectives.json";
 import { wordsBack } from "../util/tail";
+import { verbForm } from "./mi-prefix";
 
 /** Words of their own: «دست سازمان» is «دست» + «سازمان», not «دست‌ساز» + «مان». */
 const STANDALONE = new Set<string>([...commonNouns.words, ...hazmAdjectives.adjectives]);
@@ -38,6 +40,8 @@ const LIGHT_VERB_WORD = new RegExp(
 
 interface Entry {
     spaced: string;
+    /** Persian Wikipedia's count (1.21.0): one word, spaced; the source says so */
+    wiki?: [number, number];
     to: string;
     page: number;
     /** the 2nd edition of دستور خط overrides the farhang's form */
@@ -79,6 +83,11 @@ for (const [spaced, to, page, kind, amb, verb] of data.more as Row[]) {
     });
 }
 const SUFFIXES = ["", "ی", "ها", "های", "ان", "ات", "ش", "شان", "ای", "یی", "م", "ت", "مان", "تان"];
+// Persian Wikipedia's compounds that the farhang does not list (1.21.0): always the two-word question (yellow)
+for (const [spaced, to, one, apart] of ((data as unknown as { wiki?: Array<[string, string, number, number]> }).wiki ?? [])) {
+    if (ENTRIES.has(spaced)) continue;
+    ENTRIES.set(spaced, { spaced, to, page: 0, amb: true, wiki: [one, apart] });
+}
 const MAX_PARTS = Math.max(...[...ENTRIES.keys()].map((k) => k.split(" ").length));
 
 /** The compound that starts at the matched word, if any: the most words first, then the longest last part. */
@@ -173,9 +182,70 @@ let lastInput = "";
 let lastIndex = -1;
 let coveredTo = -1;
 
+/**
+ * A suffix stem that is never a word by itself, after a word with a space (1.21.0, a comparison with another checker:
+ * «فرزند پروری»، «سهل گیرانه»، «نظر سنجی»، «تحقیر آمیز» got no card): the parts of a derived word are written with a
+ * ZWNJ or joined (دستور خط، «ترکیب‌ها»؛ the farhang writes «زبان‌شناسی»، «انعطاف‌پذیری»، «نشان‌دهنده» so). Wikipedia has
+ * these spaced thousands of times («نشان دهنده» 1,752). Not stems that are words or names too («گری»، «ستیز»، «نگار»، «ساز»).
+ * Red, never made silently.
+ */
+const BOUND = "گیرانه|گرایانه|شناسانه|پروری|ناپذیری|ناپذیر|پذیری|پذیر|سنجی|شناسی|نگاری|پردازی|آمیزی|آمیز|انگیزی|انگیز|گذاری|گرایی|کنندگان|کنندگی|کننده|زدایی|نشینی|رسانی|نویسی|نویسان|مندان|مندی";
+const BOUND_AFTER_NOT = new Set(["و", "یا", "به", "در", "از", "با", "بر", "تا", "که", "را", "رو", "یک", "یه", "این", "آن", "اون", "هر", "هم", "نه", "چه", "چند", "خیلی", "بسیار", "کم", "بی", "نا", "می", "نمی", "من", "تو", "او", "ما", "شما", "وی", "آنها", "آن‌ها", "ایشان"]);
+/**
+ * Suffix stems that are words too («دار»، «گران»، «دان»): yellow, and only where Wikipedia has the compound at least
+ * 32 times («معنادار»، «تحلیلگران»، «موسیقیدان»; the lexicon keeps no ZWNJ).
+ */
+const BOUND_WORD = "دار|داری|داران|دان|دانان|گر|گران|گری|وار|واره|مدار|مداری";
+const STANDALONE_AFTER = /^(?:\u200c?(?:تر|ترین)|\s*[.!؟?،,;؛:»)]|\s*$|[ \u00A0]+(?:است|نیست|هست|بود|نبود|شد|نشد|شده|باشد|نباشد|هستند|بودند|شدند|می|نمی|و|یا|ولی|اما|هم|نیز)(?![\u0600-\u06FF]))/;
+const BOUND_WORD_RE = new RegExp(`${START}(${LETTER}${WORD_CHAR}*)[ \\u00A0]+(${BOUND_WORD})(?=${ZWNJ}|${END})`, "g");
+const BOUND_RE = new RegExp(`${START}(${LETTER}${WORD_CHAR}*)[ \\u00A0]+(${BOUND})(?=${ZWNJ}|${END})`, "g");
+
 export default createPatternRule(() => ({
     source: "فرهنگ املایی خطّ فارسی",
     checks: [
+        {
+            pattern: BOUND_WORD_RE,
+            check: (m) => {
+                const a = m[1];
+                if (a.length < 2 || BOUND_AFTER_NOT.has(a) || NUMBER_WORD.test(a) || a.endsWith(ZWNJ) || !isKnown(a)) return null;
+                if (ENTRIES.has(`${a} ${m[2]}`)) return null;
+                if ((corpusBucket((a + m[2]).replace(/\u200c/g, "")) ?? -1) < 5) return null;
+                const after = m.input.slice(m.index + m[0].length);
+                if (LIGHT_VERB.test(after)) return null;
+                // «این کار گران است»، «کار گران‌تر شد»: «گران/دار/…» stands alone as a predicate or ends the clause
+                if (STANDALONE_AFTER.test(after)) return null;
+                // «این کار گران تمام شد»: after «این/آن/…» the first word is the noun and the second its adjective or predicate
+                if (/^(?:این|آن|همین|همان|اون|همون|چه|کدام|هر)$/.test(wordsBack(m.input, m.index, 1)[0] ?? "")) return null;
+                const prev = wordsBack(m.input, m.index, 1)[0] ?? "";
+                if (prev && (isKnown(prev + a) || isKnown(prev + ZWNJ + a) || ENTRIES.has(`${prev} ${a}`))) return null;
+                const to = (a + ZWNJ + m[2]).replace(/(?<=[اآدذرزژو])\u200c(?=[^\u200c]*$)/, "");
+                return {
+                    message: `اگر «${a} ${m[2]}» یک واژه است، ${to.includes(ZWNJ) ? "با نیم‌فاصله" : "پیوسته"} نوشته می‌شود: «${to}»`,
+                    replacement: to,
+                    fix: false,
+                    source: "دستور خط، «ترکیب‌ها» (پسوندها)؛ ویکی‌پدیای فارسی این ترکیب را دارد"
+                };
+            }
+        },
+        {
+            pattern: BOUND_RE,
+            check: (m) => {
+                const a = m[1];
+                if (a.length < 2 || BOUND_AFTER_NOT.has(a) || NUMBER_WORD.test(a) || a.endsWith(ZWNJ)) return null;
+                if (!(isKnown(a) || isKnown(a.replace(/\u200c/g, "")))) return null;
+                if (ENTRIES.has(`${a} ${m[2]}`)) return null;
+                // «ثبت نام کننده»: the stem goes with a compound of two words before it («ثبت‌نام‌کننده»), not with «نام» alone
+                const prev = wordsBack(m.input, m.index, 1)[0] ?? "";
+                if (prev && (isKnown(prev + a) || isKnown(prev + ZWNJ + a) || ENTRIES.has(`${prev} ${a}`))) return null;
+                const to = (a + ZWNJ + m[2]).replace(/(?<=[اآدذرزژو])\u200c(?=[^\u200c]*$)/, "");
+                return {
+                    message: `«${m[2]}» به‌تنهایی کلمه نیست و جزء همین ترکیب است: «${to}»`,
+                    replacement: to,
+                    fix: false,
+                    source: "دستور خط، «ترکیب‌ها» (پسوندها و جزءهای وابسته)"
+                };
+            }
+        },
         {
             pattern: new RegExp(`${START}((?:غیر${ZWNJ}?)?(${LANGS.join("|")})) زبان(ان)?${END}`, "g"),
             check: (m) => {
@@ -213,7 +283,9 @@ export default createPatternRule(() => ({
                 // the ezafe mark is always «ۀ» (the farhang's «ۀ» is the same letter)
                 const to = (e.to + suf).replace(/هٔ/g, "ۀ").replace(/(?<=[اآدذرزژو])\u200c/g, "");
                 const how = e.to.includes(ZWNJ) ? "با نیم‌فاصله" : "پیوسته";
-                const source = e.book
+                const source = e.wiki
+                    ? `ویکی‌پدیای فارسی: «${e.to}» ${toPersianDigits(e.wiki[0])} بار، «${e.spaced}» ${toPersianDigits(e.wiki[1])} بار (در فرهنگ املایی نیامده)`
+                    : e.book
                     ? `دستور خط (ویراست جدید)؛ فرهنگ املایی، ص ${toPersianDigits(e.page)}، «${e.spaced.replace(/ /g, ZWNJ)}» دارد`
                     : `فرهنگ املایی، ص ${toPersianDigits(e.page)}`;
                 // «گم شده است»، «گم شده بود»: a passive verb, not the adjective «گم‌شده»; «افکار گم شده‌ام» both (1.14.0)
@@ -224,7 +296,10 @@ export default createPatternRule(() => ({
                     }
                 }
                 if (amb) {
-                    if (LIGHT_VERB.test(m.input.slice(m.index + end))) return null;
+                    // (a pair with «و» is a noun before a light verb too: «پرس و جو کرد»)
+                    if (!e.spaced.includes(" و ") && LIGHT_VERB.test(m.input.slice(m.index + end))) return null;
+                    // two verbs joined by «و» at the end of a clause: «او رفت و برگشت.» (not the noun «رفت‌وبرگشت»)
+                    if (e.spaced.includes(" و ") && e.spaced.split(" و ").every((p) => verbForm(p)) && /^(?:\s*$|\s*[.!?؟،؛:»)]|[ \u00A0]+(?:و|ولی|اما|تا|که)(?![\p{L}\u200c]))/u.test(m.input.slice(m.index + end))) return null;
                     // the last word goes on after a ZWNJ into a word of its own: «کتاب بین‌المللی» (1.6.4)
                     const rest = m.input.slice(m.index + end).match(/^\u200c[\p{L}\u200c]+/u)?.[0];
                     if (rest && isKnown(m.input.slice(m.index, m.index + end).split(/\s+/).pop()! + rest)) return null;
