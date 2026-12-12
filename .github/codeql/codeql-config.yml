@@ -1,0 +1,6 @@
+name: CodeQL config
+
+# vajban-src is a synced copy of the upstream vajban project; it is scanned and
+# triaged in the upstream fork, not here.
+paths-ignore:
+  - vajban-src/**

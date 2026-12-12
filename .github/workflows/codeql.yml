@@ -2,7 +2,9 @@ name: CodeQL
 
 # Advanced code scanning setup: C# is built with autobuild so CodeQL can resolve
 # the add-in's references (build-mode none left ~28% of calls unresolved).
-# Default setup must be disabled in the repository settings for this to run.
+# vajban-src is excluded: it is synced from the upstream fork, which has its own
+# Dependabot/CodeQL setup. Default setup must be disabled in the repository
+# settings for this workflow to run.
 
 on:
   push:
@@ -16,22 +18,37 @@ permissions:
 
 jobs:
   analyze:
-    name: Analyze C#
-    runs-on: windows-latest
+    name: Analyze ${{ matrix.language }}
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     permissions:
       security-events: write
       packages: read
       actions: read
       contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: csharp
+            runner: windows-latest
+            build-mode: autobuild
+          - language: javascript-typescript
+            runner: ubuntu-latest
+            build-mode: none
+          - language: actions
+            runner: ubuntu-latest
+            build-mode: none
     steps:
       - uses: actions/checkout@v7
 
       - uses: github/codeql-action/init@v4
         with:
-          languages: csharp
-          build-mode: autobuild
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.build-mode }}
+          config-file: .github/codeql/codeql-config.yml
 
-      - uses: github/codeql-action/autobuild@v4
+      - if: matrix.build-mode == 'autobuild'
+        uses: github/codeql-action/autobuild@v4
 
       - uses: github/codeql-action/analyze@v4
