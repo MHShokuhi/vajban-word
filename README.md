@@ -29,6 +29,8 @@ powershell -ExecutionPolicy Bypass -File vajban-word\uninstall.ps1
 The installable zip also lives at `vajban-word/release/vajban-word.zip`; `install.ps1`
 uses it when there is no local build.
 
+![Open File - Security Warning](docs/open-file-security-warning.jpg)
+
 ## Use
 
 - **فعال** - enable/disable the add-in (ribbon or pane switch).

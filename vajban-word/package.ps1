@@ -45,6 +45,9 @@ try {
     Copy-Item (Join-Path $repo 'LICENSE') $stage
     Copy-Item (Join-Path $repo 'NOTICE') $stage
     Copy-Item (Join-Path $here 'LICENSE') (Join-Path $stage 'LICENSE-MIT.txt')
+    $warningImage = Join-Path $repo 'docs\open-file-security-warning.jpg'
+    if (Test-Path $warningImage) { Copy-Item $warningImage $stage }
+    else { Write-Warning "missing $warningImage; the package will not show the Windows security warning" }
     @'
 vajban-word for Microsoft Word
 ==============================
@@ -55,6 +58,14 @@ Install (no admin rights needed):
       powershell -ExecutionPolicy Bypass -File .\install.ps1
 
 Close Word before installing or updating.
+
+Windows security warning:
+  install.ps1 and uninstall.ps1 were downloaded from the internet, so Windows
+  may show an "Open File - Security Warning" dialog before running them.
+  Untick "Always ask before opening this file" and click "Open" (or "Run").
+  If you click "Cancel", or later choose not to open the file, the
+  install/uninstall process does not run.
+  The dialog is shown in open-file-security-warning.jpg in this package.
 
 Then open Word: a "واج‌بان" tab appears in the ribbon.
 

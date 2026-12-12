@@ -89,6 +89,10 @@ jobs:
             "    powershell -ExecutionPolicy Bypass -File install.ps1",
             "or run .\vajban-word\install.ps1 from the repository.",
             "",
+            'If Windows shows "Open File - Security Warning" for install.ps1 or',
+            'uninstall.ps1, untick "Always ask before opening this file" and click Open.',
+            'The dialog is shown in open-file-security-warning.jpg inside the zip.',
+            "",
             "Word add-in: https://github.com/MHShokuhi/vajban-word (MIT).",
             "Upstream vajban engine: $upstream (NavidBerahmand/vajban, PolyForm Noncommercial 1.0.0)."
           )
