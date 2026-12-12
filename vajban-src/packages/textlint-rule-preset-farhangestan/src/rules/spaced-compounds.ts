@@ -18,13 +18,15 @@ import data from "../dict/spaced-compounds.json";
 import commonNouns from "../dict/hazm-common-nouns.json";
 import { isKnown } from "../util/words";
 import { corpusBucket } from "../util/speller";
-import { registerSegments, spokenAt } from "../util/colloquial";
+import { registerSegments, spokenAt, writtenForm } from "../util/colloquial";
 import hazmAdjectives from "../dict/hazm-adjectives.json";
 import { wordsBack } from "../util/tail";
 import { verbForm } from "./mi-prefix";
 
 /** Words of their own: «دست سازمان» is «دست» + «سازمان», not «دست‌ساز» + «مان». */
 const STANDALONE = new Set<string>([...commonNouns.words, ...hazmAdjectives.adjectives]);
+const ADJECTIVE = new Set<string>(hazmAdjectives.adjectives);
+const NOUN = new Set<string>(commonNouns.words);
 /** Last words that make two words of a spaced pair: the spoken «را», pronouns. */
 const TWO_WORDS_LAST = new Set(["رو", "را", "من", "تو", "او", "ما", "شما", "اون", "اونا", "منم", "توام", "اینو", "اونو"]);
 /** A light verb as the last word: «پاک کنی» is a compound verb (compound-verbs: spaced), not «پاک‌کنی». */
@@ -204,6 +206,32 @@ export default createPatternRule(() => ({
     source: "فرهنگ املایی خطّ فارسی",
     checks: [
         {
+            // a compound of the farhang said in speech, apart: «قهوه خونه» → «قهوه‌خونه» (1.22.0, a comparison with another
+            // checker); the spoken part stays, the two go together as in «قهوه‌خانه»
+            pattern: new RegExp(`${START}(${LETTER}${WORD_CHAR}*)(?=([ \\u00A0]+)(${LETTER}${WORD_CHAR}*)${END})`, "g"),
+            check: (m) => {
+                const [a, b] = [m[1], m[3]];
+                const end = a.length + m[2].length + b.length;
+                if (ENTRIES.has(`${a} ${b}`) || a.endsWith(ZWNJ) || b.includes(ZWNJ)) return null;
+                const wa = writtenForm(a), wb = writtenForm(b);
+                if (!wa && !wb) return null;
+                // «خونه یکی از دوستان»، «ده پونزده تا»: a part that is a determiner or a number is never a compound's part here
+                const FN = /^(?:یکی|یک|این|آن|همه|هر|چند|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|پانزده|شانزده|بیست|سی|صد)$/;
+                if (FN.test(wa ?? a) || FN.test(wb ?? b)) return null;
+                const e = ENTRIES.get(`${wa ?? a} ${wb ?? b}`);
+                if (!e || e.wiki) return null;
+                const joined = !e.to.includes(ZWNJ);
+                const to = joined ? a + b : a + ZWNJ + b;
+                return {
+                    message: `اگر «${a} ${b}» همان «${e.to}» است، در گفتار هم ${joined ? "پیوسته" : "با نیم‌فاصله"} نوشته می‌شود: «${to}»`,
+                    replacement: to,
+                    end,
+                    fix: false,
+                    source: `فرهنگ املایی، ص ${toPersianDigits(e.page)}`
+                };
+            }
+        },
+        {
             pattern: BOUND_WORD_RE,
             check: (m) => {
                 const a = m[1];
@@ -296,8 +324,41 @@ export default createPatternRule(() => ({
                     }
                 }
                 if (amb) {
-                    // (a pair with «و» is a noun before a light verb too: «پرس و جو کرد»)
-                    if (!e.spaced.includes(" و ") && LIGHT_VERB.test(m.input.slice(m.index + end))) return null;
+                    // (a pair with «و» is a noun before a light verb too: «پرس و جو کرد»; «به/با» + noun is an adverb before any verb: «به سرعت رفت»، «دو برابر شد»)
+                    if (!e.spaced.includes(" و ") && !/^(?:به|با) |^\S+ برابر$/.test(e.spaced) && LIGHT_VERB.test(m.input.slice(m.index + end))) return null;
+                    // «با توجه به احتمال خطر»، «نسبت به سرعت نور»: «به/با» is a preposition after a word that takes it
+                    if (/^(?:به|با) /.test(e.spaced) && /^(?:توجه|نسبت|راجع|مربوط|بسته|منجر|اشاره|پاسخ|احترام|علاقه|علاقه‌مند|نیاز|اعتماد|بنا|رو|معطوف|متکی|وابسته|مشروط|منوط|محدود|منحصر|مخالفت|مقایسه|همراه|برخورد|مبارزه|مقابله|آشنا|موافق|مخالف|همراهی|تبدیل|مرتبط|حکم|متعلق|شبیه|نزدیک|مایل|ملزم|مجبور|موظف)$/.test(prevWord ?? "")) return null;
+                    // «با ارزش یکسان»، «با اهمیت زیاد»: «با» + a noun with its own adjective, not the adjective «باارزش»
+                    if (/^با /.test(e.spaced) && /^\s+(?:یکسان|برابر|مساوی|همسان|مشابه|متفاوت|زیاد|زیادی|کم|کمی|اندک|بالا|بالایی|پایین|فراوان|بسیار|خاص|ویژه|کامل|تمام|بیشتر|کمتر|بیش|کمتری|بیشتری|فوق‌العاده|نسبی)(?![\p{L}\u200c])/u.test(m.input.slice(m.index + end))) return null;
+                    // «با خبر خوش»، «با نفوذ در دربار»، «با تجربه به این نتیجه»، «با سابقه‌ی چند هزار ساله»: «با» + a noun that goes
+                    // on with an ezafe, a plural or a preposition of its own is the preposition; the adjective «باخبر» stands
+                    // before a verb, «را/که»، a stop, or «و» + another adjective («با شکوه و مجلل»، not «با هنر و ادبیات»)
+                    if (/^با /.test(e.spaced) && e.spaced !== "با وجود") {
+                        if (suf && !/^\u200c?(?:تر|ترین)$/.test(suf)) return null;
+                        const after = m.input.slice(m.index + end);
+                        if (/^(?:\u200c(?!تر)|[\u0654ۀ])/u.test(after)) return null;
+                        const and = after.match(/^[ \u00A0\n]+و[ \u00A0]+([\p{L}\u200c]+)/u);
+                        if (and) { if (!ADJECTIVE.has(and[1]) || NOUN.has(and[1])) return null; }
+                        else if (!/^(?:\s*$|\s*[.!?؟،؛:»)\-–]|\u200c|[ \u00A0\n]+(?:یا|است|بود|شد|هست|نیست|نبود|باشد|باشند|بودن|شدن|هستند|بودند|را|که|تر|ترین|ن?می[\u200c ]))/u.test(after)) return null;
+                    }
+                    // «به احتمال وقوع زلزله»، «به زور بازوی خود»: «به» + a noun of an ezafe chain; the adverb stands before a
+                    // verb, a stop, «و/که/را»، or a word of degree («به احتمال زیاد»)
+                    if (e.spaced === "به احتمال" || e.spaced === "به زور") {
+                        const after = m.input.slice(m.index + end);
+                        const next = after.match(/^[ \u00A0\n]+([\p{L}\u200c]+)/u)?.[1];
+                        if (/^[\u200c\u0654ۀ]/u.test(after)) return null;
+                        if (next && !/^(?:زیاد|زیادی|قوی|فراوان|خیلی|بسیار|قریب|و|که|را)$/.test(next) && !/^ن?می[\u200c ]?/.test(next) && !verbForm(next)) return null;
+                    }
+                    // «جا به جایی»، «روز به روز»: a word said twice around «به»
+                    if (/^به /.test(e.spaced) && prevWord && e.spaced.slice(3).startsWith(prevWord)) return null;
+                    // «با وجودت»: «with you being here», the noun with a pronoun
+                    if (e.spaced === "با وجود" && suf) return null;
+                    // «به صورتش» is «to his face»
+                    if (e.spaced === "به صورت" && suf && !/^\u200c?(?:ی|های|ها)$/.test(suf)) return null;
+                    // «به خاطر آورد»، «به جای گذاشتند»، «به قرار گرفتن»: «به» + the noun of a compound verb, not the adverb
+                    if (/^به (?:خاطر|جای|قرار)$/.test(e.spaced) && /^[ \u00A0]+(?:ن?(?:می[ \u200c]?)?|ب)?(?:آورد|آور|سپرد|سپار|داشت|دار|ماند|مان|گذاشت|گذار|گرفت|گیر|داد|ده|بیاور)/u.test(m.input.slice(m.index + end))) return null;
+                    // «این دو برابر هم‌اند»: «برابر» is «equal» before «هم/با/یکدیگر»
+                    if (/ برابر$/.test(e.spaced) && /^[ \u00A0]+(?:هم|با|یکدیگر|همدیگر|نیستند|هستند|نیست|نبود|است[ \u00A0]+با|بود[ \u00A0]+با)(?![\p{L}])/u.test(m.input.slice(m.index + end))) return null;
                     // two verbs joined by «و» at the end of a clause: «او رفت و برگشت.» (not the noun «رفت‌وبرگشت»)
                     if (e.spaced.includes(" و ") && e.spaced.split(" و ").every((p) => verbForm(p)) && /^(?:\s*$|\s*[.!?؟،؛:»)]|[ \u00A0]+(?:و|ولی|اما|تا|که)(?![\p{L}\u200c]))/u.test(m.input.slice(m.index + end))) return null;
                     // the last word goes on after a ZWNJ into a word of its own: «کتاب بین‌المللی» (1.6.4)

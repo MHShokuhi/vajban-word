@@ -1,6 +1,6 @@
 {
   "name": "vajban",
-  "version": "1.21.0",
+  "version": "1.22.0",
   "description": "واج‌بان: بررسی و اصلاح املای فارسی بر پایهٔ دستور خطّ فرهنگستان — the Persian orthography checker of vajban.com, as a library and a command line",
   "keywords": [
     "persian",
