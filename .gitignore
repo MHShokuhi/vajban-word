@@ -18,6 +18,8 @@ vajban-src/node_modules/
 vajban-word/dist/
 vajban-word/lib/
 vajban-word/.build/
+vajban-word/bin/
+vajban-word/obj/
 vajban-word/keys/
 vajban-word/ui/*
 !vajban-word/ui/bridge.js

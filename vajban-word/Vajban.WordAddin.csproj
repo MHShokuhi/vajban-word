@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Analysis project for the Word add-in: lets tooling such as CodeQL restore
+       and resolve the add-in's references. build.ps1 (csc) is still the build
+       that ships; this project is not used by it. -->
+
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <OutputType>Library</OutputType>
+    <AssemblyName>Vajban.WordAddin</AssemblyName>
+    <RootNamespace>Vajban.WordAddin</RootNamespace>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- SourceLink's git task cannot read SHA-256 repositories; it is not needed here. -->
+    <EnableSourceControlManagerQueries>false</EnableSourceControlManagerQueries>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="src\WordAddin\**\*.cs" />
+    <Compile Include=".build\PluginVersion.cs" Condition="Exists('.build\PluginVersion.cs')" />
+    <EmbeddedResource Include="src\WordAddin\Ribbon.xml" LogicalName="Vajban.WordAddin.Ribbon.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Office.Interop.Word" Version="15.0.4797.1004" />
+    <PackageReference Include="MicrosoftOfficeCore" Version="15.0.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Extensibility">
+      <HintPath>pia\Extensibility.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+
+</Project>
