@@ -107,7 +107,8 @@ tester.run("spaced-compounds (1.6.4)", spacedCompounds, {
         // the last word with its suffix a word of another kind; a time word in the plural; «تمام … ها»
         "گالری‌های مجموعه دارای طرح‌هایی است.",
         "لایۀ ابری سفید روی بدن بود.",
-        "چرا گاهی من به جای ما آمده؟",
+        // (1.22.0: the spaced «به جای» now gets its own yellow card «به‌جای»; the rest of the sentence stays uncarded)
+        "چرا گاهی من به‌جای ما آمده؟",
         "او میان سال‌های ۱۹۹۶ تا ۱۹۹۸ نخست‌وزیر بود.",
         "تمام کارهای او در سالن پاریس بود.",
         // the last word makes a word with the next: «بین‌المللی»، «ترمزدستی»
