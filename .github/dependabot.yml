@@ -11,5 +11,16 @@ updates:
       actions:
         patterns: ["*"]
 
+  # NuGet for the CodeQL analysis project (vajban-word\Vajban.WordAddin.csproj).
+  # Its WebView2 version must also be bumped in vajban-word\build.ps1 by hand.
+  - package-ecosystem: "nuget"
+    directory: "/vajban-word"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 1
+    groups:
+      nuget:
+        patterns: ["*"]
+
   # npm updates for vajban-src are not opened here: it is a read-only snapshot
   # of the upstream project, not code maintained in this repository.

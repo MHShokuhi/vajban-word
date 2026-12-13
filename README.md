@@ -13,21 +13,24 @@ project's fixes; `vajban-word/` is the Word add-in around it, by
 Requirements: Word 2016/2019/2021/365 on Windows, .NET Framework 4.8, WebView2
 runtime (present with current Office/Edge).
 
-Download this repository (Code → Download ZIP) or the release package, then:
+Download the installable package from the
+[latest release](https://github.com/MHShokuhi/vajban-word/releases/latest)
+(`vajban-word.zip`), extract it, then:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File vajban-word\install.ps1
+powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
 Start Word - a «واج‌بان» tab appears in the ribbon. No admin rights are needed:
 files go to `%LOCALAPPDATA%\vajban`, registration is per user. To remove:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File vajban-word\uninstall.ps1
+powershell -ExecutionPolicy Bypass -File uninstall.ps1
 ```
 
-The installable zip also lives at `vajban-word/release/vajban-word.zip`; `install.ps1`
-uses it when there is no local build.
+From a repository checkout there is no ready-made package in the tree: run
+`.\vajban-word\build.ps1` first (see Development below), then
+`.\vajban-word\install.ps1` installs the local build from `vajban-word\dist`.
 
 ![Open File - Security Warning](docs/open-file-security-warning.jpg)
 
@@ -36,7 +39,9 @@ uses it when there is no local build.
 - **فعال** - enable/disable the add-in (ribbon or pane switch).
 - **پنل واج‌بان** - open the editor pane; **بررسی انتخاب / بررسی سند** pull the
   selection or the main document text into it (headers, footers, footnotes and
-  text boxes are not supported).
+  text boxes are not supported; if a header or footer has text, the pane warns
+  that it is not included. Table cell text is included and cell breaks stay in
+  place on apply).
 - Fix the text in the pane (per-suggestion accept, «درست‌کن», all web features),
   then **اعمال در ورد** or «به ورد بده» in the pane. Write-back is diff-based:
   only changed words are replaced, formatting outside them is untouched.
@@ -62,8 +67,8 @@ overwriting unseen edits.
 - **Applying refuses** - the document changed after the text was pulled, or the
   change set is too large to apply without losing formatting. Pull again, or
   select a smaller part of the document.
-- **32-bit Word** - `install.ps1` picks the x86 WebView2 loader automatically; if
-  the pane still fails to load, check the log.
+- **32-bit / ARM64 Word** - `install.ps1` picks the matching WebView2 loader
+  automatically; if the pane still fails to load, check the log.
 - The log is `%APPDATA%\vajban\vajban.log`; settings are in `settings.ini` next to
   it.
 
@@ -76,9 +81,10 @@ overwriting unseen edits.
   checks `MHShokuhi/vajban` (a fork of `NavidBerahmand/vajban`) and, when it
   changed, replaces `vajban-src/` and opens a pull request for review.
 - Merging that PR runs [`build.yml`](.github/workflows/build.yml): it builds the
-  UI and the add-in, runs the tests, packages `vajban-word/release/vajban-word.zip`
-  and commits it back with `[skip ci]`, so every download is ready for
-  `install.ps1`.
+  UI and the add-in, runs the tests, and packages `vajban-word.zip` as a workflow
+  artifact. The zip is **not** committed to the repository (the folder is
+  gitignored); the only published package is the one attached to a GitHub
+  release.
 - Locally, the same sync is `.\scripts\sync-upstream.ps1` (then
   `.\vajban-word\build.ps1 -Test`).
 - **Releases are manual**: the add-in has its own version in `vajban-word/VERSION`
@@ -89,13 +95,15 @@ overwriting unseen edits.
   The release notes include the zip's SHA-256/SHA-1/MD5 and, when the
   `VT_API_KEY` repository secret is set, a VirusTotal scan result with a link to
   the report. Without the secret only the checksums are shown.
-- Dependency noise is kept down by `.github/dependabot.yml`: GitHub Actions
-  updates are grouped into at most one pull request per week.
+- Dependency noise is kept down by `.github/dependabot.yml`: GitHub Actions and
+  NuGet updates are each grouped into at most one pull request per week.
 
 Repository settings the workflows need: Actions allowed to create pull requests
 (Settings → Actions → General → *Allow GitHub Actions to create and approve pull
-requests*), and either no branch protection on `main` or protection that lets the
-bot push the release commit.
+requests*). CodeQL's *default setup* must stay disabled (Settings → Code security
+→ Code scanning): [`.github/workflows/codeql.yml`](.github/workflows/codeql.yml)
+uses advanced setup, and having both turned on breaks the CodeQL workflow. This
+was disabled manually in the repository settings.
 
 ## Development
 
@@ -122,8 +130,8 @@ Details for the add-in itself: [`vajban-word/README.md`](vajban-word/README.md).
 ## Layout
 
 ```
-.github/workflows/   sync-upstream.yml (daily PR), build.yml (build, test, package), release.yml (manual release)
-.github/dependabot.yml  grouped weekly GitHub Actions updates
+.github/workflows/   sync-upstream.yml (daily PR), build.yml (build, test, package artifact), release.yml (manual release)
+.github/dependabot.yml  grouped weekly GitHub Actions and NuGet updates
 vajban-src/          vajban snapshot from MHShokuhi/vajban (no .git) + UPSTREAM.txt
 vajban-word/         Word add-in: C# sources, bridge, build/install/package scripts
 scripts/             sync-upstream.ps1, get-pias.ps1, scan-virustotal.ps1

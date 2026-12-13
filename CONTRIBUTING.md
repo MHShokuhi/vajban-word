@@ -57,9 +57,9 @@ the full details.
 5. If you changed behavior that users see, update the README that documents it.
 
 Do not commit build output (`dist/`, `ui/*`, `lib/`, `.build/`) or the generated
-release package (`vajban-word/release/vajban-word.zip`). CI rebuilds and commits
-the release package after merges. Bump `vajban-word/VERSION` only when a release
-is being prepared.
+release package (`vajban-word/release/` is gitignored). CI rebuilds the package
+as a workflow artifact; the manual Release workflow attaches it to the GitHub
+release. Bump `vajban-word/VERSION` only when a release is being prepared.
 
 ## Pull requests
 

@@ -94,6 +94,23 @@ static class WordRoundTripTest
             Check(outcome.Ok, "apply for undo");
             doc.Undo();
             Check(doc.Content.Text.TrimEnd('\r') == "الف ب", "one undo reverts the batch, got: " + doc.Content.Text.Replace("\r", "|"));
+
+            // table cells: text is pulled, cell marks survive the write-back
+            doc.Content.Text = "پیش از جدول\r";
+            Word.Table table = doc.Tables.Add(doc.Content, 2, 2);
+            table.Cell(1, 1).Range.Text = "يك الف";
+            table.Cell(1, 2).Range.Text = "ب ب";
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("يك", "یک"), false);
+            Check(outcome.Ok, "apply in table: " + outcome.Message);
+            Check(table.Cell(1, 1).Range.Text.Contains("یک الف"), "table cell corrected, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+            Check(table.Cell(1, 2).Range.Text.Contains("ب ب"), "neighbouring cell untouched");
+
+            // a header with text is reported as not pulled
+            doc.Content.Text = "متن سند\r";
+            doc.Sections[1].Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary].Range.Text = "سرصفحه\r";
+            snap = WordDocument.ReadDocument(app, out error);
+            Check(snap != null && snap.HasExcludedStories, "header detected as excluded story");
         }
         catch (Exception ex)
         {

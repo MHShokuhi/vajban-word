@@ -4,8 +4,9 @@
 
 .DESCRIPTION
     The zip is self-contained: dist\ (add-in, UI, version) plus install.ps1,
-    uninstall.ps1, the licenses and a short README. The CI commits it after
-    every merge so a download of the repository is installable offline.
+    uninstall.ps1, the licenses and a short README. CI uploads it as a workflow
+    artifact; the manual Release workflow attaches it to the GitHub release.
+    It is not committed to the repository.
 #>
 param([switch]$NoPause)
 
@@ -96,7 +97,7 @@ engine is PolyForm Noncommercial 1.0.0 (LICENSE). See NOTICE.
             $_ -match '^dist/ui/gdocs/'
         })
         if ($bad.Count -gt 0) { throw ('unwanted files in the zip: ' + ($bad -join ', ')) }
-        foreach ($required in @('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'install.ps1', 'uninstall.ps1', 'dist/Vajban.WordAddin.dll')) {
+        foreach ($required in @('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'install.ps1', 'uninstall.ps1', 'dist/Vajban.WordAddin.dll', 'dist/version.ini', 'dist/WebView2Loader.dll', 'dist/WebView2Loader.x86.dll', 'dist/Microsoft.Web.WebView2.Core.dll', 'dist/Microsoft.Web.WebView2.WinForms.dll', 'dist/ui/index.html', 'dist/ui/app.js', 'dist/ui/bridge.js', 'dist/ui/bridge.css', 'dist/ui/privacy.html', 'dist/ui/terms.html', 'dist/ui/spelling-lexicon.json')) {
             if ($names -notcontains $required) { throw "missing from the zip: $required" }
         }
     }

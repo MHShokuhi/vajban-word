@@ -24,7 +24,7 @@ $target = Join-Path $env:LOCALAPPDATA 'vajban'
 $tmp = $null
 
 # Where the files to install come from: an explicit folder, the local build,
-# or the packaged release committed by CI.
+# or a release zip made locally by package.ps1 (release\vajban-word.zip).
 if (-not $Source) {
     if (Test-Path (Join-Path $here 'dist\Vajban.WordAddin.dll')) { $Source = Join-Path $here 'dist' }
     elseif (Test-Path (Join-Path $here 'release\vajban-word.zip')) {
@@ -34,7 +34,7 @@ if (-not $Source) {
     }
 }
 if (-not $Source -or -not (Test-Path (Join-Path $Source 'Vajban.WordAddin.dll'))) {
-    throw "Vajban.WordAddin.dll not found; run build.ps1 first or use a release package."
+    throw "Vajban.WordAddin.dll not found; run build.ps1 first, or download the release package from GitHub Releases, extract it and run its install.ps1."
 }
 $Source = (Resolve-Path $Source).Path
 
@@ -47,10 +47,28 @@ if (Get-Process WINWORD -ErrorAction SilentlyContinue) {
     throw 'Word is running: close it and run install.ps1 again.'
 }
 
+# ---- prerequisites -----------------------------------------------------------
+$netRelease = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full' -Name Release -ErrorAction SilentlyContinue).Release
+if ($netRelease -and $netRelease -lt 528040) { throw ".NET Framework 4.8 is required (found release $netRelease). Install it and run again." }
+if (-not $netRelease) { Write-Warning '.NET Framework 4.8 not detected; the add-in needs it.' }
+$wv2Guid = '{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}'
+$wv2 = $null
+# the runtime can be installed machine-wide (HKLM) or per-user (HKCU)
+foreach ($cfg in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wv2Guid", "HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wv2Guid", "HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\$wv2Guid", "HKCU:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wv2Guid") {
+    $wv2 = (Get-ItemProperty $cfg -Name pv -ErrorAction SilentlyContinue).pv
+    if ($wv2) { break }
+}
+if (-not $wv2) { Write-Warning 'WebView2 runtime not detected: the pane will tell you to install the Evergreen runtime from Microsoft.' }
+
 # ---- files -----------------------------------------------------------------
 Write-Host "installing to $target ..."
 New-Item -ItemType Directory -Force $target | Out-Null
-try { Copy-Item (Join-Path $Source '*') $target -Recurse -Force }
+try {
+    # purge the previous install except the WebView2 profile, so files removed
+    # upstream do not linger and get served from the old folder
+    Get-ChildItem $target -Force | Where-Object { $_.Name -ne 'webview2' } | Remove-Item -Recurse -Force
+    Copy-Item (Join-Path $Source '*') $target -Recurse -Force
+}
 finally { if ($tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue } }
 
 # WebView2 host loader must match Word's bitness
@@ -65,22 +83,28 @@ if (-not $word) {
     }
 }
 $is32Bit = $null
+$isArm64 = $false
 if ($word -and (Test-Path $word)) {
     $bytes = [IO.File]::ReadAllBytes($word)
     $pe = [BitConverter]::ToInt32($bytes, 0x3C)
     $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
     $is32Bit = ($machine -eq 0x14c)
+    $isArm64 = ($machine -eq 0xAA64)
 }
 if ($null -eq $is32Bit) {
     # no usable WINWORD.EXE: ask the ClickToRun installer (both registry views)
     foreach ($cfg in 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office\ClickToRun\Configuration') {
         $platform = (Get-ItemProperty $cfg -ErrorAction SilentlyContinue).Platform
-        if ($platform) { $is32Bit = ($platform -eq 'x86'); break }
+        if ($platform) { $is32Bit = ($platform -eq 'x86'); $isArm64 = ($platform -eq 'ARM64'); break }
     }
 }
 if ($is32Bit -eq $true -and (Test-Path (Join-Path $target 'WebView2Loader.x86.dll'))) {
     Copy-Item (Join-Path $target 'WebView2Loader.x86.dll') (Join-Path $target 'WebView2Loader.dll') -Force
     Write-Host '32-bit Word: using the x86 WebView2 loader.'
+}
+if ($isArm64 -and (Test-Path (Join-Path $target 'WebView2Loader.arm64.dll'))) {
+    Copy-Item (Join-Path $target 'WebView2Loader.arm64.dll') (Join-Path $target 'WebView2Loader.dll') -Force
+    Write-Host 'ARM64 Word: using the ARM64 WebView2 loader.'
 }
 
 $dll = Join-Path $target 'Vajban.WordAddin.dll'

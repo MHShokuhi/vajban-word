@@ -23,9 +23,13 @@ namespace Vajban.WordAddin
 
         public int WindowHwnd { get; set; }
 
+        public bool IsReady { get { return _ready; } }
+
         readonly WebView2 _web;
         readonly Queue<string> _queue = new Queue<string>();
         bool _ready;
+        bool _inLocalNavigation;      // a local navigation is loading: _ready is suspended
+        bool _readyBeforeNavigation;  // and this is what it was, to restore on cancel
 
         public TaskPaneControl()
         {
@@ -96,15 +100,33 @@ namespace Vajban.WordAddin
             Log.Info("webview: navigation completed success=" + e.IsSuccess + " error=" + e.WebErrorStatus);
             if (e.IsSuccess)
             {
+                _inLocalNavigation = false;
                 _ready = true;
                 Flush();
                 SendState();
+                return;
             }
+            if (e.WebErrorStatus == CoreWebView2WebErrorStatus.OperationCanceled)
+            {
+                // canceled by us (external link) or by the user (stop): the old page is still there
+                if (_inLocalNavigation) { _ready = _readyBeforeNavigation; _inLocalNavigation = false; }
+                return;
+            }
+            _inLocalNavigation = false;
+            _ready = false;
+            ShowFallback("باز کردن رابط کاربری ممکن نشد. پوشهٔ برنامه را بررسی کنید و پنل را دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.");
         }
 
         void OnNavigationStarting(object sender, CoreWebView2NavigationStartingEventArgs e)
         {
-            if (WebOrigin.IsLocal(e.Uri)) return;
+            // a reload drops the page's message listener: queue sends until the
+            // bridge posts "ready" again instead of posting into the void
+            if (WebOrigin.IsLocal(e.Uri))
+            {
+                if (!_inLocalNavigation) { _readyBeforeNavigation = _ready; _inLocalNavigation = true; }
+                _ready = false;
+                return;
+            }
             e.Cancel = true;
             Log.Info("webview: navigation blocked: " + e.Uri);
             OpenExternal(e.Uri);

@@ -38,7 +38,18 @@ jobs:
         run: |
           gh release view "$env:TAG" *> $null
           if ($LASTEXITCODE -eq 0) { throw "release $env:TAG already exists: bump vajban-word/VERSION first" }
-          # the failed lookup leaves $LASTEXITCODE = 1, and the pwsh step exits with it
+          $LASTEXITCODE = 0
+          # refuse a downgrade: VERSION must exceed the latest published release
+          $latestTag = gh api "repos/{owner}/{repo}/releases/latest" --jq .tag_name 2>$null
+          if ($LASTEXITCODE -eq 0 -and $latestTag) {
+            $latestRaw = ($latestTag.Trim().TrimStart('v') -split '[-+]')[0]
+            [version]$latestVer = $null
+            if ([version]::TryParse($latestRaw, [ref]$latestVer)) {
+              $thisVer = [version]$env:TAG.TrimStart('v')
+              if ($thisVer -le $latestVer) { throw "VERSION $thisVer is not newer than the latest release $latestTag: bump vajban-word/VERSION first" }
+            }
+            else { Write-Warning "latest release tag '$latestTag' is not a version; skipping the downgrade check" }
+          }
           $LASTEXITCODE = 0
           Write-Host "will create $env:TAG"
 

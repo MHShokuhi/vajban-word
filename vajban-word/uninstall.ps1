@@ -39,5 +39,11 @@ if (Test-Path $target) { Remove-Item $target -Recurse -Force -ErrorAction Silent
 if (-not $KeepSettings -and (Test-Path "$env:APPDATA\vajban")) {
     Remove-Item "$env:APPDATA\vajban" -Recurse -Force -ErrorAction SilentlyContinue
 }
+$left = @()
+if (Test-Path $target) { $left += $target }
+if (-not $KeepSettings -and (Test-Path "$env:APPDATA\vajban")) { $left += "$env:APPDATA\vajban" }
+if ($left.Count -gt 0) {
+    Write-Warning ("some files could not be removed (a WebView2/Word process may still hold them); delete manually: " + ($left -join ', '))
+}
 Write-Host 'uninstalled.'
 if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }

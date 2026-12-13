@@ -24,6 +24,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Office.Interop.Word" Version="15.0.4797.1004" />
     <PackageReference Include="MicrosoftOfficeCore" Version="15.0.0" />
+    <!-- Keep this WebView2 version in sync with $webView2Version in build.ps1 (which ships); Dependabot proposes bumps here. -->
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 

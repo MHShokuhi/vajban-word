@@ -29,6 +29,9 @@ namespace Vajban.WordAddin
         // Myers keeps one int vector per edit-distance step. Cap that trace so a
         // pair of very different large texts falls back instead of exhausting memory.
         const long MaxTraceBytes = 128L * 1024 * 1024;
+        // A paragraph pair that is too different for Myers becomes one replacement
+        // hunk; above this size that hunk is reported approximate (Word refuses it).
+        const int MaxFallbackChars = 8192;
 
         public static List<DiffHunk> Compute(string original, string revised)
         {
@@ -63,6 +66,19 @@ namespace Vajban.WordAddin
             int n = ta.Count - pre - suf;
             int m = tb.Count - pre - suf;
 
+            // Paragraph-chunked diff: a whole-document Myers trace grows with the
+            // document size, so sparse edits in a long document exhaust the budget
+            // and fall back to one huge replacement. Diffing paragraph by paragraph
+            // keeps each trace small; identical paragraphs anchor the alignment when
+            // paragraphs were inserted or removed.
+            if (HasParagraphBreak(ta, pre, n) || HasParagraphBreak(tb, pre, m))
+            {
+                bool chunkedApproximate;
+                hunks = ComputeByParagraphs(ta, tb, offA, pre, n, m, out chunkedApproximate);
+                approximate = chunkedApproximate;
+                return hunks;
+            }
+
             List<int[]> steps = null;
             if (n + m <= MaxTokensForMyers)
             {
@@ -87,6 +103,12 @@ namespace Vajban.WordAddin
                 return hunks;
             }
 
+            return StepsToHunks(steps, tb, offA, pre, 0, 0);
+        }
+
+        static List<DiffHunk> StepsToHunks(List<int[]> steps, List<string> tb, int[] offA, int pre, int aBase, int bBase)
+        {
+            var hunks = new List<DiffHunk>();
             int posA = 0;
             int runStart = -1;
             var inserted = new StringBuilder();
@@ -96,7 +118,7 @@ namespace Vajban.WordAddin
                 {
                     if (runStart >= 0)
                     {
-                        hunks.Add(new DiffHunk(offA[pre + runStart], offA[pre + posA], inserted.ToString()));
+                        hunks.Add(new DiffHunk(offA[pre + aBase + runStart], offA[pre + aBase + posA], inserted.ToString()));
                         runStart = -1;
                         inserted.Length = 0;
                     }
@@ -110,11 +132,125 @@ namespace Vajban.WordAddin
                 else // insertion of b
                 {
                     if (runStart < 0) runStart = posA;
-                    inserted.Append(tb[pre + step[2]]);
+                    inserted.Append(tb[pre + bBase + step[2]]);
                 }
             }
-            if (runStart >= 0) hunks.Add(new DiffHunk(offA[pre + runStart], offA[pre + posA], inserted.ToString()));
+            if (runStart >= 0) hunks.Add(new DiffHunk(offA[pre + aBase + runStart], offA[pre + aBase + posA], inserted.ToString()));
             return hunks;
+        }
+
+        static bool HasParagraphBreak(List<string> tokens, int start, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if (tokens[start + i].IndexOf('\n') >= 0) return true;
+            return false;
+        }
+
+        // Paragraph segments of the token range [start, start+count): each segment
+        // ends after a token containing '\n'. Ranges are [tokenStart, tokenCount]
+        // relative to the range start.
+        static List<int[]> Segments(List<string> tokens, int start, int count)
+        {
+            var segs = new List<int[]>();
+            int segStart = 0;
+            for (int i = 0; i < count; i++)
+            {
+                if (tokens[start + i].IndexOf('\n') >= 0)
+                {
+                    segs.Add(new[] { segStart, i - segStart + 1 });
+                    segStart = i + 1;
+                }
+            }
+            if (segStart < count) segs.Add(new[] { segStart, count - segStart });
+            return segs;
+        }
+
+        static string SegmentText(List<string> tokens, int tokenStart, int count)
+        {
+            var sb = new StringBuilder();
+            for (int i = 0; i < count; i++) sb.Append(tokens[tokenStart + i]);
+            return sb.ToString();
+        }
+
+        static List<DiffHunk> ComputeByParagraphs(List<string> ta, List<string> tb, int[] offA, int pre, int n, int m, out bool approximate)
+        {
+            approximate = false;
+            var result = new List<DiffHunk>();
+            List<int[]> segA = Segments(ta, pre, n);
+            List<int[]> segB = Segments(tb, pre, m);
+
+            // Anchor on identical paragraphs so inserted/removed paragraphs do not
+            // shift the pairing of everything after them.
+            var anchors = new List<int[]>();
+            {
+                var ids = new Dictionary<string, int>();
+                int[] aIds = new int[segA.Count];
+                int[] bIds = new int[segB.Count];
+                for (int i = 0; i < segA.Count; i++) aIds[i] = Id(ids, SegmentText(ta, pre + segA[i][0], segA[i][1]));
+                for (int i = 0; i < segB.Count; i++) bIds[i] = Id(ids, SegmentText(tb, pre + segB[i][0], segB[i][1]));
+                List<int[]> steps = null;
+                try { steps = Myers(aIds, bIds); } catch (OutOfMemoryException) { steps = null; }
+                if (steps != null)
+                    foreach (int[] step in steps)
+                        if (step[0] == 0) anchors.Add(new[] { step[1], step[2] });
+                // No anchors (or budget exhausted): the runs below pair by position.
+            }
+
+            int cursorA = 0, cursorB = 0;
+            for (int k = 0; k <= anchors.Count; k++)
+            {
+                int anchorA = k < anchors.Count ? anchors[k][0] : segA.Count;
+                int anchorB = k < anchors.Count ? anchors[k][1] : segB.Count;
+                int runA = anchorA - cursorA;
+                int runB = anchorB - cursorB;
+                int paired = Math.Min(runA, runB);
+                for (int i = 0; i < paired; i++)
+                {
+                    bool segApprox;
+                    List<DiffHunk> part = DiffSegmentPair(ta, tb, offA, pre, segA[cursorA + i], segB[cursorB + i], out segApprox);
+                    if (segApprox) approximate = true;
+                    result.AddRange(part);
+                }
+                if (runA > paired)
+                {
+                    int startTok = pre + segA[cursorA + paired][0];
+                    int endTok = pre + segA[anchorA - 1][0] + segA[anchorA - 1][1];
+                    result.Add(new DiffHunk(offA[startTok], offA[endTok], ""));
+                }
+                if (runB > paired)
+                {
+                    int insTok = paired > 0
+                        ? pre + segA[cursorA + paired - 1][0] + segA[cursorA + paired - 1][1]
+                        : (anchorA < segA.Count ? pre + segA[anchorA][0] : pre + n);
+                    var ins = new StringBuilder();
+                    for (int i = cursorB + paired; i < anchorB; i++)
+                        ins.Append(SegmentText(tb, pre + segB[i][0], segB[i][1]));
+                    result.Add(new DiffHunk(offA[insTok], offA[insTok], ins.ToString()));
+                }
+                cursorA = anchorA + 1;
+                cursorB = anchorB + 1;
+            }
+            return result;
+        }
+
+        static List<DiffHunk> DiffSegmentPair(List<string> ta, List<string> tb, int[] offA, int pre, int[] segA, int[] segB, out bool approximate)
+        {
+            approximate = false;
+            var ids = new Dictionary<string, int>();
+            int[] a = new int[segA[1]];
+            int[] b = new int[segB[1]];
+            for (int i = 0; i < a.Length; i++) a[i] = Id(ids, ta[pre + segA[0] + i]);
+            for (int i = 0; i < b.Length; i++) b[i] = Id(ids, tb[pre + segB[0] + i]);
+            List<int[]> steps = null;
+            try { steps = Myers(a, b); } catch (OutOfMemoryException) { steps = null; }
+            if (steps == null)
+            {
+                int start = offA[pre + segA[0]];
+                int end = offA[pre + segA[0] + segA[1]];
+                if (end - start > MaxFallbackChars) approximate = true;
+                return new List<DiffHunk> { new DiffHunk(start, end, SegmentText(tb, pre + segB[0], segB[1])) };
+            }
+            return StepsToHunks(steps, tb, offA, pre, segA[0], segB[0]);
         }
 
         static int Id(Dictionary<string, int> ids, string token)

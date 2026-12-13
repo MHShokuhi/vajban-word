@@ -25,7 +25,7 @@ namespace Vajban.WordAddin
         public static ReleaseInfo Latest()
         {
             UseTls12();
-            using (var wc = new WebClient())
+            using (var wc = new TimeoutWebClient())
             {
                 wc.Headers["User-Agent"] = "Vajban-Word-Addin";
                 wc.Encoding = Encoding.UTF8;
@@ -70,6 +70,16 @@ namespace Vajban.WordAddin
             int cut = version.IndexOfAny(new[] { '-', '+', ' ' });
             if (cut >= 0) version = version.Substring(0, cut);
             return version;
+        }
+
+        sealed class TimeoutWebClient : WebClient
+        {
+            protected override WebRequest GetWebRequest(Uri address)
+            {
+                WebRequest request = base.GetWebRequest(address);
+                request.Timeout = 15000;
+                return request;
+            }
         }
 
         static void UseTls12()

@@ -8,11 +8,12 @@ namespace Vajban.WordAddin
     {
         static Timer _timer;
         static int _stage;
+        static int _wait;
 
         public static void Schedule(Connect c)
         {
             _timer = new Timer();
-            _timer.Interval = 4000;
+            _timer.Interval = 1000;
             _timer.Tick += (sender, e) =>
             {
                 try { Step(c); }
@@ -38,10 +39,18 @@ namespace Vajban.WordAddin
             }
             else if (_stage == 2)
             {
+                TaskPaneControl pane = c.ActiveControl();
+                if (pane == null || !pane.IsReady)
+                {
+                    _stage--; // wait for the bridge to be ready instead of guessing
+                    Log.Info("smoke: waiting for pane");
+                    return;
+                }
                 c.GetText("document");
             }
             else if (_stage == 3)
             {
+                if (_wait++ < 2) { _stage--; return; } // let the pane ingest the text
                 c.RequestApplyFromPane();
             }
             else

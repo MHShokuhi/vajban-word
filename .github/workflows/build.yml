@@ -1,8 +1,8 @@
 name: Build
 
-# On every pull request and push: build the UI and the add-in, run the tests.
-# On main: also package the installable zip and commit it, so a download of the
-# repository is ready for install.ps1.
+# On every pull request and push: build the UI and the add-in, run the tests,
+# and package the installable zip as a workflow artifact. The zip is not
+# committed to the repository; the manual Release workflow attaches it.
 
 on:
   push:
@@ -27,7 +27,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: build-${{ github.ref }}
@@ -67,28 +67,3 @@ jobs:
           name: vajban-word
           path: vajban-word/release/vajban-word.zip
           if-no-files-found: error
-
-      - name: Commit the release package (main only)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        shell: pwsh
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add vajban-word/release
-          if (git diff --cached --quiet) {
-            Write-Host 'release package unchanged'
-            exit 0
-          }
-          git commit -m "Update the installable release package [skip ci]"
-          $pushed = $false
-          for ($i = 0; $i -lt 3 -and -not $pushed; $i++) {
-            git push
-            if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
-            # main moved while we were building: rebase the release commit and retry
-            git pull --rebase origin main
-            if ($LASTEXITCODE -ne 0) {
-              git rebase --abort
-              throw 'could not rebase the release commit on main'
-            }
-          }
-          if (-not $pushed) { throw 'could not push the release package' }

@@ -44,6 +44,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(posted.length === 1 && posted[0].type === "ready", "bridge posts ready");
     assert(w.document.getElementById("vjb-bar") != null, "bar mounted");
     assert(w.document.getElementById("vjb-nav") != null, "floating navigator mounted");
+    assert(w.document.getElementById("vjb-status").getAttribute("aria-live") === "polite", "status announces politely");
+    assert(w.document.getElementById("vjb-settings").getAttribute("aria-label") === "تنظیمات", "settings button has a label");
     assert(!/#vjb-switch input\s*\{[^}]*display:\s*none/s.test(bridgeCss), "switch checkbox is not display:none");
     assert(/#vjb-switch input:focus/.test(bridgeCss), "switch has a visible focus style");
 
@@ -71,6 +73,15 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     send({ type: "applied", ok: false, message: "خطا" });
     assert(w.document.getElementById("vjb-status").textContent === "خطا", "error shown");
     assert(w.document.getElementById("vjb-apply").disabled === false, "failed apply keeps the snapshot for retry");
+
+    // pulling again must not silently discard pane edits
+    w.confirm = () => false;
+    w.document.getElementById("text").textContent = "ویرایش در پنل";
+    send({ type: "word-text", id: "snap2", mode: "document", text: "متن تازهٔ ورد" });
+    assert(w.document.getElementById("text").textContent === "ویرایش در پنل", "cancelled pull keeps pane edits");
+    w.confirm = () => true;
+    send({ type: "word-text", id: "snap2", mode: "document", text: "متن تازهٔ ورد" });
+    assert(w.document.getElementById("text").textContent === "متن تازهٔ ورد", "confirmed pull replaces pane text");
 
     send({ type: "applied", ok: true, message: "انجام شد" });
     assert(w.document.getElementById("vjb-apply").disabled === true, "successful apply disables the button until the next pull");
@@ -105,6 +116,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     w.document.getElementById("vjb-enabled").checked = false;
     w.document.getElementById("vjb-enabled").onchange();
     assert(posted.some((m) => m.type === "set-enabled" && m.enabled === false), "disable posts set-enabled");
+
+    // Highlight-API nav path (jsdom has none: stub CSS.highlights + Highlight)
+    function fakeRange(s) {
+        const rect = { left: 10, top: 100, right: 30, bottom: 110, width: 20, height: 10 };
+        return { startOffset: s, endOffset: s + 2, getClientRects: () => [rect], getBoundingClientRect: () => rect };
+    }
+    w.Highlight = function () { };
+    w.CSS = { highlights: { get: (name) => (name === "vb-red" ? [fakeRange(0), fakeRange(5)] : null) } };
+    w.document.getElementById("vjb-next").click();
+    assert(w.document.getElementById("vjb-count").textContent === "۱ از ۲", "highlight nav: first issue");
+    w.document.getElementById("vjb-next").click();
+    assert(w.document.getElementById("vjb-count").textContent === "۲ از ۲", "highlight nav: second issue");
+    w.document.getElementById("vjb-prev").click();
+    assert(w.document.getElementById("vjb-count").textContent === "۱ از ۲", "highlight nav: back to first");
 
     console.log(process.exitCode ? "FAILURES" : "ALL OK");
 })();

@@ -51,7 +51,12 @@ namespace Vajban.WordAddin
                 lines.Add("enabled=" + (Enabled ? "1" : "0"));
                 lines.Add("trackedChanges=" + (TrackedChanges ? "1" : "0"));
                 lines.Add("paneWidth=" + PaneWidth.ToString(CultureInfo.InvariantCulture));
-                File.WriteAllLines(Paths.SettingsFile, lines.ToArray());
+                // write-then-replace: a crash mid-write must not corrupt the file
+                string file = Paths.SettingsFile;
+                string tmp = file + ".tmp";
+                File.WriteAllLines(tmp, lines.ToArray());
+                if (File.Exists(file)) File.Replace(tmp, file, null);
+                else File.Move(tmp, file);
             }
             catch (Exception ex)
             {

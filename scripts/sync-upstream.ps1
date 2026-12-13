@@ -32,15 +32,27 @@ try {
     $sha = (git -C $tmp rev-parse HEAD).Trim()
     $date = (git -C $tmp log -1 --format=%cI).Trim()
 
-    if (Test-Path $target) { Remove-Item $target -Recurse -Force }
-    New-Item -ItemType Directory $target | Out-Null
-    Get-ChildItem $tmp -Force | Where-Object { $_.Name -ne '.git' } | Copy-Item -Destination $target -Recurse -Force
-    @(
-        'repo=https://github.com/MHShokuhi/vajban',
-        'upstream=https://github.com/NavidBerahmand/vajban',
-        "commit=$sha",
-        "date=$date"
-    ) | Set-Content (Join-Path $target 'UPSTREAM.txt') -Encoding ascii
+    # stage beside the target, then swap: a failed copy must not leave a half vajban-src
+    $rootDir = Split-Path -Parent $target
+    $stage = Join-Path $rootDir ('.vajban-src-stage-' + [guid]::NewGuid().ToString('N'))
+    $backup = Join-Path $rootDir ('.vajban-src-old-' + [guid]::NewGuid().ToString('N'))
+    try {
+        New-Item -ItemType Directory $stage | Out-Null
+        Get-ChildItem $tmp -Force | Where-Object { $_.Name -ne '.git' } | Copy-Item -Destination $stage -Recurse -Force
+        @(
+            'repo=https://github.com/MHShokuhi/vajban',
+            'upstream=https://github.com/NavidBerahmand/vajban',
+            "commit=$sha",
+            "date=$date"
+        ) | Set-Content (Join-Path $stage 'UPSTREAM.txt') -Encoding ascii
+        if (Test-Path $target) { Move-Item $target $backup }
+        try { Move-Item $stage $target }
+        catch { if (Test-Path $backup) { Move-Item $backup $target }; throw }
+        if (Test-Path $backup) { Remove-Item $backup -Recurse -Force }
+    }
+    finally {
+        if (Test-Path $stage) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }
+    }
 
     Write-Host "vajban-src now at MHShokuhi/vajban@$($sha.Substring(0,7)) ($date)"
     Write-Host 'next: .\vajban-word\build.ps1 -Test'

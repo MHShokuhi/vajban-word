@@ -56,11 +56,11 @@
     var applyBtn = el("button", { id: "vjb-apply", "class": "vjb-primary", disabled: "" }, "به ورد بده");
     row.appendChild(applyBtn);
 
-    var settingsBtn = el("button", { id: "vjb-settings", "class": "vjb-icon", title: "تنظیمات" }, "⚙");
+    var settingsBtn = el("button", { id: "vjb-settings", "class": "vjb-icon", title: "تنظیمات", "aria-label": "تنظیمات" }, "⚙");
     row.appendChild(settingsBtn);
 
     bar.appendChild(row);
-    var statusEl = el("div", { id: "vjb-status" });
+    var statusEl = el("div", { id: "vjb-status", "aria-live": "polite", role: "status" });
     bar.appendChild(statusEl);
 
     var pop = el("div", { id: "vjb-pop", hidden: "" });
@@ -256,6 +256,12 @@
                 renderState();
                 break;
             case "word-text":
+                // never silently discard edits made in the pane
+                if (received && readText() !== received.text &&
+                        !window.confirm("متن پنل ویرایش شده است. با خواندن دوباره از ورد، تغییرهای پنل از دست می‌رود. ادامه داده شود؟")) {
+                    status("خواندن متن از ورد لغو شد.", "warn");
+                    break;
+                }
                 received = { id: msg.id, mode: msg.mode, text: msg.text || "" };
                 navOffset = null;
                 setText(received.text);
@@ -302,6 +308,13 @@
         document.body.insertBefore(bar, document.body.firstChild);
         document.body.appendChild(navBar);
         document.body.classList.add("vjb-has-bar");
+        // editing shifts every mark: forget the visited offset (deferred so the
+        // page's own input handler has repainted the highlights first)
+        var ed = editor();
+        if (ed) ed.addEventListener("input", function () {
+            navOffset = null;
+            setTimeout(showCount, 0);
+        });
         renderState();
         showCount();
         post({ type: "ready" });

@@ -40,7 +40,9 @@ Files go to `%LOCALAPPDATA%\vajban`; settings and the log live in
 
 `package.ps1` builds the release zip with `LICENSE`, `NOTICE` and
 `LICENSE-MIT.txt`, and leaves out the licensed Kahroba font, the Google Docs
-sidebar and the Word round-trip binary.
+sidebar and the Word round-trip binary. The zip lands in `release\`, which is
+gitignored and not committed: CI uploads it as a workflow artifact and the
+manual Release workflow attaches it to the GitHub release.
 
 `pages\` holds the Word-specific privacy and terms pages copied over the
 upstream Google Docs ones. WebView2 messages are accepted only from
@@ -53,7 +55,10 @@ links open in the default browser).
   the pane closes and the other buttons are off; re-enable from the ribbon.
 - **پنل واج‌بان**: opens the task pane with the full vajban editor.
 - **بررسی انتخاب / بررسی سند**: pull the selection or the main document text
-  into the pane. Headers, footers, footnotes and text boxes are not supported.
+  into the pane. Headers, footers, footnotes and text boxes are not supported
+  (the pane warns when a header/footer has text); table cell text is included
+  and cell breaks stay in place on apply. Pulling again while the pane has
+  unsaved edits asks for confirmation first.
 - Fix the text in the pane (per-suggestion accept, «درست‌کن», everything the web
   version does), then **اعمال در ورد** (or «به ورد بده» in the pane).
 - Write-back is diff-based: only changed words are replaced, so formatting,

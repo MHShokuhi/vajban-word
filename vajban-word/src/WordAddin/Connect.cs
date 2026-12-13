@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -292,6 +293,8 @@ namespace Vajban.WordAddin
             if (snap == null) { Info(error); return; }
             Remember(snap);
             origin.SendWordText(snap);
+            if (snap.HasExcludedStories)
+                origin.SendStatus("توجه: سرصفحه، پاصفحه یا پانوشتِ سند در متن خوانده‌شده نیست و بررسی نمی‌شود.", "warn");
         }
 
         public void ApplyText(TaskPaneControl origin, string id, string mode, string text)
@@ -389,6 +392,14 @@ namespace Vajban.WordAddin
                     {
                         report("ok", "واج‌بان به‌روز است (نسخهٔ " + PluginVersion + ").");
                     }
+                }
+                catch (WebException wex)
+                {
+                    var resp = wex.Response as HttpWebResponse;
+                    int code = resp != null ? (int)resp.StatusCode : 0;
+                    report("err", code == 403
+                        ? "GitHub موقتاً درخواست را رد کرد (محدودیت نرخ). کمی بعد دوباره تلاش کنید."
+                        : "اتصال به GitHub برای بررسی نسخهٔ تازه ممکن نشد. اتصال شبکه را بررسی کنید.");
                 }
                 catch (Exception ex)
                 {

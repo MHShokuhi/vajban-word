@@ -16,6 +16,7 @@ namespace Vajban.WordAddin
         public int WindowHwnd;          // the Word window the snapshot came from
         public string DocumentFullName; // and the document identity inside it
         public string DocumentFingerprint; // hash of the main story, for selection snapshots
+        public bool HasExcludedStories;    // headers/footers/footnotes carry text that is not pulled
     }
 
     public class ApplyOutcome
@@ -52,7 +53,32 @@ namespace Vajban.WordAddin
             snap.Start = content.Start;
             snap.End = content.Start + text.Length;
             RememberDocument(app, doc, snap);
+            snap.HasExcludedStories = HasExcludedStories(doc);
             return snap;
+        }
+
+        static bool HasExcludedStories(Word.Document doc)
+        {
+            try
+            {
+                var indexes = new[]
+                {
+                    Word.WdHeaderFooterIndex.wdHeaderFooterPrimary,
+                    Word.WdHeaderFooterIndex.wdHeaderFooterEvenPages,
+                    Word.WdHeaderFooterIndex.wdHeaderFooterFirstPage
+                };
+                for (int i = 1; i <= doc.Sections.Count; i++)
+                {
+                    Word.Section sec = doc.Sections[i];
+                    foreach (Word.WdHeaderFooterIndex idx in indexes)
+                    {
+                        try { if (TrimEndMarks(sec.Headers[idx].Range.Text).Length > 0) return true; } catch { }
+                        try { if (TrimEndMarks(sec.Footers[idx].Range.Text).Length > 0) return true; } catch { }
+                    }
+                }
+            }
+            catch { }
+            return false;
         }
 
         public static Snapshot ReadSelection(Word.Application app, out string error)
@@ -184,6 +210,7 @@ namespace Vajban.WordAddin
             if (approximate)
                 return Fail("متن یا تغییرها بیش از حد بزرگ است و اعمال انجام نشد (قالب‌بندی از دست می‌رفت). متن را به چند بخش کوچک‌تر تقسیم کنید - مثلاً یک بخش را در ورد انتخاب کنید - و دوباره از ورد بگیرید.");
             if (hunks.Count == 0) return Ok("تغییری برای اعمال نبود.");
+            hunks = ProtectCellMarks(snap.PaneText, hunks);
 
             bool prevTrack = false;
             Word.UndoRecord undo = null;
@@ -250,6 +277,40 @@ namespace Vajban.WordAddin
                 }
                 RestoreOptions(savedOptions);
             }
+        }
+
+        // Table cell marks (\a) are structure, not text: never let a replacement
+        // range swallow one. Split such hunks at the marks and leave each mark in
+        // place (only when the revised text kept the same marks, in order).
+        static List<DiffHunk> ProtectCellMarks(string paneText, List<DiffHunk> hunks)
+        {
+            var result = new List<DiffHunk>();
+            foreach (DiffHunk h in hunks)
+            {
+                string orig = paneText.Substring(h.Start, h.End - h.Start);
+                if (orig.IndexOf('\a') < 0 || CountOf(h.Text, '\a') != CountOf(orig, '\a'))
+                {
+                    result.Add(h);
+                    continue;
+                }
+                string[] origParts = orig.Split('\a');
+                string[] replParts = h.Text.Split('\a');
+                int pos = h.Start;
+                for (int i = 0; i < origParts.Length; i++)
+                {
+                    if (origParts[i].Length > 0 || replParts[i].Length > 0)
+                        result.Add(new DiffHunk(pos, pos + origParts[i].Length, replParts[i]));
+                    pos += origParts[i].Length + 1; // skip the cell mark itself
+                }
+            }
+            return result;
+        }
+
+        static int CountOf(string s, char c)
+        {
+            int n = 0;
+            foreach (char ch in s) if (ch == c) n++;
+            return n;
         }
 
         static void DisableOption(Word.Options options, Func<Word.Options, bool> get, Action<Word.Options, bool> set,

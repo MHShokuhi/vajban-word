@@ -20,6 +20,7 @@
 node_modules/
 vajban-src/node_modules/
 vajban-word/dist/
+vajban-word/release/
 vajban-word/lib/
 vajban-word/.build/
 vajban-word/bin/

@@ -114,6 +114,10 @@ if (-not $SkipWeb) {
         [IO.File]::WriteAllText($appTs, $patched, $utf8)
         Write-Host 'patched: hover hit test'
     } else {
+        # an unpatched build is silently slow in the pane: fail CI loudly instead
+        if ($env:VAJBAN_STRICT_PATCH -eq '1' -or $env:GITHUB_ACTIONS -eq 'true') {
+            throw 'hover patch anchor not found in vajban-src app.ts (upstream changed); update the patch anchor in build.ps1 or upstream the fix'
+        }
         Write-Warning 'hover patch anchor not found (upstream changed); building unpatched'
     }
 
@@ -150,6 +154,21 @@ if (-not $SkipWeb) {
         if ($html -notmatch 'bridge\.js') { throw 'could not inject the bridge into index.html' }
         [IO.File]::WriteAllText($indexPath, $html, (New-Object Text.UTF8Encoding($false)))
     }
+
+    # contract checks: the bridge hangs off upstream hooks; fail the build loudly
+    # instead of shipping a pane whose bar or navigator silently does nothing
+    foreach ($id in 'id="text"', 'id="review"', 'id="popover"') {
+        if ($html -notmatch [regex]::Escape($id)) { throw "ui\index.html is missing $id (bridge hook gone?)" }
+    }
+    if (Test-Path (Join-Path $uiDir 'gdocs')) { throw 'the Google Docs sidebar leaked into ui\' }
+    foreach ($required in 'bridge.js', 'bridge.css', 'app.js', 'spelling-lexicon.json') {
+        if (-not (Test-Path (Join-Path $uiDir $required))) { throw "ui\$required missing after web build" }
+    }
+    # keep in sync with MARK_NAMES in ui\bridge.js (vb-zwnj is decorative upstream, excluded there too)
+    $appJs = [IO.File]::ReadAllText((Join-Path $uiDir 'app.js'))
+    foreach ($mark in 'vb-red', 'vb-yellow', 'vb-blue', 'vb-red-open', 'vb-yellow-open', 'vb-blue-open', 'vb-sentence', 'vb-sentence-open') {
+        if (-not $appJs.Contains($mark)) { throw "built app.js is missing highlight '$mark' (bridge nav list out of sync)" }
+    }
     Write-Host "ui ready: $uiDir"
 } elseif (-not (Test-Path (Join-Path $uiDir 'index.html'))) {
     throw "no ui\index.html; run without -SkipWeb first."
@@ -162,7 +181,9 @@ if (Test-Path $pagesDir) { Copy-Item (Join-Path $pagesDir '*') $uiDir -Force }
 # ---- WebView2 SDK ----------------------------------------------------------
 $wv2Core = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
 $x86Loader = Join-Path $libDir 'WebView2Loader.x86.dll'
-if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader)) {
+$wv2Marker = Join-Path $libDir 'webview2.version'
+$wv2Installed = if (Test-Path $wv2Marker) { (Get-Content $wv2Marker -Raw).Trim() } else { '' }
+if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader) -or $wv2Installed -ne $webView2Version) {
     Write-Host "downloading the WebView2 SDK $webView2Version ..."
     $nupkg = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.nupkg"
     $zip = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.zip"
@@ -175,6 +196,10 @@ if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader)) {
     Copy-Item (Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $libDir -Force
     Copy-Item (Join-Path $sdk 'runtimes\win-x64\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.dll') -Force
     Copy-Item (Join-Path $sdk 'runtimes\win-x86\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.x86.dll') -Force
+    $arm64Loader = Join-Path $sdk 'runtimes\win-arm64\native\WebView2Loader.dll'
+    if (Test-Path $arm64Loader) { Copy-Item $arm64Loader (Join-Path $libDir 'WebView2Loader.arm64.dll') -Force }
+    else { Write-Warning 'this WebView2 SDK has no win-arm64 loader; ARM64 Word falls back to the x64 loader' }
+    Set-Content $wv2Marker $webView2Version -Encoding ascii
 }
 
 # ---- signing key -----------------------------------------------------------

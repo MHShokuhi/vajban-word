@@ -54,6 +54,25 @@ static class DiffTest
         string revised = original.Replace("شمارهٔ 20 ", "شمارهٔ بیست ").Replace("آزمایشی", "نمونه").Replace("بند", "پاراگراف");
         Check(original, revised);
 
+        // many paragraphs with one small edit each: the paragraph-chunked diff must
+        // stay exact instead of falling back to one whole-document replacement
+        var manyDoc = new StringBuilder();
+        for (int i = 0; i < 2000; i++) manyDoc.Append("این بند شمارهٔ ").Append(i).Append(" از سند آزمایشی است.\n");
+        string manyOrig = manyDoc.ToString();
+        string manyRev = manyOrig.Replace("بند", "پاراگراف");
+        bool manyApprox;
+        List<DiffHunk> manyHunks = Diff.Compute(manyOrig, manyRev, out manyApprox);
+        Check(manyOrig, manyRev);
+        if (manyApprox) { fails++; Console.WriteLine("FAIL: sparse edits in a long document are approximated"); }
+        if (manyHunks.Count != 2000) { fails++; Console.WriteLine("FAIL: expected one hunk per paragraph, got " + manyHunks.Count); }
+
+        // paragraphs inserted, removed, and blank lines kept
+        string withInsert = manyOrig.Insert(manyOrig.IndexOf("شمارهٔ 1000"), "یک بند تازه.\n");
+        Check(manyOrig, withInsert);
+        Check(withInsert, manyOrig);
+        Check("الف\n\nب\n\nج\n", "الف\n\nب ب\n\nج\n");
+        Check("الف ب\nج د\nه و\n", "الف ب\nه و\n");
+
         // two large, mostly different texts: the Myers memory budget must make it
         // fall back to one replacement instead of allocating an unbounded trace
         var bigA = new StringBuilder();
