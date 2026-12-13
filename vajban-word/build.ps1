@@ -184,6 +184,17 @@ if (-not (Test-Path $snk)) {
     $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider 1024
     [IO.File]::WriteAllBytes($snk, $rsa.ExportCspBlob($true))
 }
+# PowerShell 7 / .NET Core tags the generated key as key exchange (CALG_RSA_KEYX)
+# and csc then refuses to sign (CS1548, invalid assembly public key). The RSA key
+# material is the same; only the algorithm tag must say signature key.
+$snkBytes = [IO.File]::ReadAllBytes($snk)
+if ($snkBytes.Length -ge 12 -and
+    $snkBytes[0] -eq 7 -and
+    [Text.Encoding]::ASCII.GetString($snkBytes, 8, 4) -eq 'RSA2' -and
+    [BitConverter]::ToUInt32($snkBytes, 4) -ne 0x2400) {
+    $snkBytes[4] = 0; $snkBytes[5] = 0x24; $snkBytes[6] = 0; $snkBytes[7] = 0
+    [IO.File]::WriteAllBytes($snk, $snkBytes)
+}
 
 # ---- compile ---------------------------------------------------------------
 function Get-GacAssembly([string]$name, [string]$file) {
