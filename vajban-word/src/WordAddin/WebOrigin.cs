@@ -12,6 +12,7 @@ namespace Vajban.WordAddin
             Uri uri;
             return Uri.TryCreate(uriString, UriKind.Absolute, out uri) &&
                    uri.Scheme == Uri.UriSchemeHttps &&
+                   uri.IsDefaultPort &&
                    uri.Host.Equals(Host, StringComparison.OrdinalIgnoreCase);
         }
 

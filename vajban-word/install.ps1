@@ -55,16 +55,32 @@ finally { if ($tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyCont
 
 # WebView2 host loader must match Word's bitness
 $word = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe' -ErrorAction SilentlyContinue).'(default)'
-if (-not $word) { $word = 'C:\Program Files\Microsoft Office\Root\Office16\WINWORD.EXE' }
-$loader = 'WebView2Loader.dll'
-if (Test-Path $word) {
+if (-not $word) {
+    # 32-bit Office on 64-bit Windows registers under WOW6432Node
+    $word = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe' -ErrorAction SilentlyContinue).'(default)'
+}
+if (-not $word) {
+    foreach ($candidate in 'C:\Program Files\Microsoft Office\Root\Office16\WINWORD.EXE', 'C:\Program Files (x86)\Microsoft Office\Root\Office16\WINWORD.EXE') {
+        if (Test-Path $candidate) { $word = $candidate; break }
+    }
+}
+$is32Bit = $null
+if ($word -and (Test-Path $word)) {
     $bytes = [IO.File]::ReadAllBytes($word)
     $pe = [BitConverter]::ToInt32($bytes, 0x3C)
     $machine = [BitConverter]::ToUInt16($bytes, $pe + 4)
-    if ($machine -eq 0x14c -and (Test-Path (Join-Path $target 'WebView2Loader.x86.dll'))) {
-        Copy-Item (Join-Path $target 'WebView2Loader.x86.dll') (Join-Path $target $loader) -Force
-        Write-Host '32-bit Word: using the x86 WebView2 loader.'
+    $is32Bit = ($machine -eq 0x14c)
+}
+if ($null -eq $is32Bit) {
+    # no usable WINWORD.EXE: ask the ClickToRun installer (both registry views)
+    foreach ($cfg in 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office\ClickToRun\Configuration') {
+        $platform = (Get-ItemProperty $cfg -ErrorAction SilentlyContinue).Platform
+        if ($platform) { $is32Bit = ($platform -eq 'x86'); break }
     }
+}
+if ($is32Bit -eq $true -and (Test-Path (Join-Path $target 'WebView2Loader.x86.dll'))) {
+    Copy-Item (Join-Path $target 'WebView2Loader.x86.dll') (Join-Path $target 'WebView2Loader.dll') -Force
+    Write-Host '32-bit Word: using the x86 WebView2 loader.'
 }
 
 $dll = Join-Path $target 'Vajban.WordAddin.dll'

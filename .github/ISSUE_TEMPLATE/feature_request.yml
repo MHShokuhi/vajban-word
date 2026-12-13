@@ -1,0 +1,54 @@
+name: Feature request
+description: Suggest an improvement for the Word add-in
+title: "[feature]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Small hobby project: a clear problem statement helps more than a long
+        wish list. Note that the proofreading rules themselves come from the
+        upstream vajban project, not from this repository.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Word pane or ribbon
+        - Applying text back to Word
+        - Install / update / packaging
+        - Docs
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the situation where the add-in is awkward or missing something.
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should happen instead? Mockups or exact button labels welcome.
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds (optional)
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues and the README.
+          required: true
+        - label: This is about the Word add-in, not the vajban engine or its rules (those go upstream).
+          required: true

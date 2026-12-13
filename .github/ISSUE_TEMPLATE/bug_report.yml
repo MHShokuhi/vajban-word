@@ -1,0 +1,86 @@
+name: Bug report
+description: Something in the Word add-in does not work as expected
+title: "[bug]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please search the existing issues first.
+
+        The log at `%APPDATA%\vajban\vajban.log` usually says what failed.
+        Remove any personal text before pasting it.
+
+  - type: dropdown
+    id: word-version
+    attributes:
+      label: Word version
+      options:
+        - Microsoft 365
+        - Word 2021
+        - Word 2019
+        - Word 2016
+        - Other / not sure
+    validations:
+      required: true
+
+  - type: input
+    id: addin-version
+    attributes:
+      label: Add-in version
+      description: From the About dialog in Word or `vajban-word/VERSION`. Add `-dev` if you built it yourself.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and Word bitness
+      placeholder: "Windows 11 24H2, 64-bit Office"
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: A clear description of the problem, including the exact button or step.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a document in Word
+        2. Click «بررسی سند»
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Log excerpt (optional)
+      description: The relevant lines from `%APPDATA%\vajban\vajban.log`, with personal text removed.
+      render: text
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched the existing issues.
+          required: true
+        - label: I am on the latest release (or a build of current `main`).
+          required: true
+        - label: This is not a security issue (those go to the Security tab).
+          required: true

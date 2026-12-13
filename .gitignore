@@ -9,8 +9,12 @@
 !/README.md
 !/LICENSE
 !/NOTICE
+!/CONTRIBUTING.md
+!/CODE_OF_CONDUCT.md
+!/SECURITY.md
 !/.gitignore
 !/.gitattributes
+!/.editorconfig
 
 # dependencies and build output (build.ps1 recreates them)
 node_modules/

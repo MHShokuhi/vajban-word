@@ -179,7 +179,10 @@ namespace Vajban.WordAddin
                     return Fail("متن انتخاب‌شده از زمان خواندن تغییر کرده است؛ دوباره از ورد بگیرید.");
             }
 
-            List<DiffHunk> hunks = Diff.Compute(snap.PaneText, newPaneText);
+            bool approximate;
+            List<DiffHunk> hunks = Diff.Compute(snap.PaneText, newPaneText, out approximate);
+            if (approximate)
+                return Fail("متن یا تغییرها بیش از حد بزرگ است و اعمال انجام نشد (قالب‌بندی از دست می‌رفت). متن را به چند بخش کوچک‌تر تقسیم کنید - مثلاً یک بخش را در ورد انتخاب کنید - و دوباره از ورد بگیرید.");
             if (hunks.Count == 0) return Ok("تغییری برای اعمال نبود.");
 
             bool prevTrack = false;

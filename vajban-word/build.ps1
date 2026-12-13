@@ -36,7 +36,6 @@ $libDir = Join-Path $here 'lib'
 $srcDir = Join-Path $here 'src\WordAddin'
 $keysDir = Join-Path $here 'keys'
 $snk = Join-Path $keysDir 'Vajban.snk'
-$container = 'VajbanWordAddinKey'
 $webView2Version = '1.0.4370.26'
 
 # The add-in's own version (separate from the upstream vajban engine version):
@@ -179,23 +178,11 @@ if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader)) {
 }
 
 # ---- signing key -----------------------------------------------------------
+# csc signs with the key file directly: no key container, no machine key store,
+# so building does not need admin rights.
 if (-not (Test-Path $snk)) {
     $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider 1024
     [IO.File]::WriteAllBytes($snk, $rsa.ExportCspBlob($true))
-}
-$snkBytes = [IO.File]::ReadAllBytes($snk)
-$cp = New-Object System.Security.Cryptography.CspParameters
-$cp.KeyContainerName = $container
-$cp.KeyNumber = 2
-$cp.Flags = [System.Security.Cryptography.CspProviderFlags]::UseMachineKeyStore
-$rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider($cp)
-$same = $false
-try { $same = [Convert]::ToBase64String($rsa.ExportCspBlob($true)) -eq [Convert]::ToBase64String($snkBytes) } catch { }
-if (-not $same) {
-    $rsa.PersistKeyInCsp = $false
-    $rsa = New-Object System.Security.Cryptography.RSACryptoServiceProvider($cp)
-    $rsa.ImportCspBlob($snkBytes)
-    $rsa.PersistKeyInCsp = $true
 }
 
 # ---- compile ---------------------------------------------------------------
@@ -244,7 +231,7 @@ $versionCs = Join-Path $buildDir 'PluginVersion.cs'
 ) | Set-Content $versionCs -Encoding ascii
 $cscArgs = @(
     '/nologo', '/target:library', '/platform:anycpu', "/out:$outDll",
-    "/keycontainer:$container",
+    "/keyfile:$snk",
     "/resource:$(Join-Path $srcDir 'Ribbon.xml'),Vajban.WordAddin.Ribbon.xml"
 )
 foreach ($r in $refs) { $cscArgs += "/r:$r" }
@@ -284,8 +271,13 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'the diff test failed' }
 
     Write-Host 'testing the Word bridge ...'
-    node (Join-Path $here 'tests\bridge-test.cjs')
-    if ($LASTEXITCODE -ne 0) { throw 'the bridge test failed' }
+    if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
+        node (Join-Path $here 'tests\bridge-test.cjs')
+        if ($LASTEXITCODE -ne 0) { throw 'the bridge test failed' }
+    }
+    else {
+        Write-Warning 'skipping the bridge test: vajban-src\node_modules is missing (run npm ci there)'
+    }
 
     Write-Host 'testing the release version comparison ...'
     $releaseTest = Join-Path $env:TEMP 'VajbanReleaseTest.exe'

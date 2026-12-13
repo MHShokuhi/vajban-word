@@ -178,7 +178,15 @@
             return false;
         }
         var review = byId("review");
-        if (review && !review.disabled) { review.click(); return dir > 0; }
+        if (review && !review.disabled) {
+            review.click();
+            if (dir < 0) {
+                // the note opens on the first issue: step back once for «قبلی»
+                var back = pop && !pop.hidden ? pop.querySelector('[data-nav="-1"]') : null;
+                if (back && !back.disabled) back.click();
+            }
+            return true;
+        }
         return false;
     }
     prevBtn.onclick = function (ev) { if (ev) ev.stopPropagation(); navStep(-1); };
@@ -257,7 +265,12 @@
                 post({ type: "debug", event: "word-text-received", length: received.text.length });
                 break;
             case "applied":
-                if (msg.ok) status(msg.message || "در ورد اعمال شد.", "ok");
+                if (msg.ok) {
+                    // the snapshot is consumed: further edits need a fresh pull from Word
+                    received = null;
+                    renderState();
+                    status(msg.message || "در ورد اعمال شد.", "ok");
+                }
                 else status(msg.message || "اعمال در ورد انجام نشد.", "err");
                 post({ type: "debug", event: "applied-shown", ok: !!msg.ok });
                 break;

@@ -17,6 +17,7 @@ static class WebOriginTest
         Check(WebOrigin.IsLocal("https://VAJBAN.LOCAL/"), "host is case-insensitive");
         Check(!WebOrigin.IsLocal("http://vajban.local/index.html"), "plain http is not trusted");
         Check(!WebOrigin.IsLocal("https://vajban.local.evil.example/"), "lookalike host is not trusted");
+        Check(!WebOrigin.IsLocal("https://vajban.local:8443/index.html"), "non-default port is not trusted");
         Check(!WebOrigin.IsLocal("https://example.com/"), "external page is not trusted");
         Check(!WebOrigin.IsLocal(""), "empty source is not trusted");
         Check(WebOrigin.IsExternalWeb("https://github.com/MHShokuhi/vajban-word"), "github is an external web link");

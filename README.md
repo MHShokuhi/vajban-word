@@ -48,6 +48,25 @@ uses it when there is no local build.
 If the document changes after the text was pulled, applying refuses instead of
 overwriting unseen edits.
 
+## Troubleshooting
+
+- **No «واج‌بان» tab in Word** - check `%APPDATA%\vajban\vajban.log`, make sure Word
+  was fully closed during install, and restart Word. The add-in's
+  `LoadBehavior` must be `3` under
+  `HKCU\Software\Microsoft\Office\Word\Addins\Vajban.WordAddin`.
+- **The pane is blank or says WebView2 is unavailable** - install the WebView2
+  Evergreen runtime from Microsoft, then reopen the pane.
+- **Windows shows "Open File - Security Warning"** for `install.ps1` or
+  `uninstall.ps1` - untick "Always ask before opening this file" and click Open
+  (see the image above).
+- **Applying refuses** - the document changed after the text was pulled, or the
+  change set is too large to apply without losing formatting. Pull again, or
+  select a smaller part of the document.
+- **32-bit Word** - `install.ps1` picks the x86 WebView2 loader automatically; if
+  the pane still fails to load, check the log.
+- The log is `%APPDATA%\vajban\vajban.log`; settings are in `settings.ini` next to
+  it.
+
 ## How this repository is maintained
 
 - `vajban-src/` is the vajban source **without its git history**;

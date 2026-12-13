@@ -70,6 +70,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
     send({ type: "applied", ok: false, message: "خطا" });
     assert(w.document.getElementById("vjb-status").textContent === "خطا", "error shown");
+    assert(w.document.getElementById("vjb-apply").disabled === false, "failed apply keeps the snapshot for retry");
+
+    send({ type: "applied", ok: true, message: "انجام شد" });
+    assert(w.document.getElementById("vjb-apply").disabled === true, "successful apply disables the button until the next pull");
 
     send({ type: "release-status", kind: "ok", message: "به‌روز است" });
     assert(w.document.getElementById("vjb-release-status").textContent === "به‌روز است", "release status shown");

@@ -283,7 +283,7 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             ShowPane();
             TaskPaneControl origin = ActiveControl();
-            if (origin == null) return;
+            if (origin == null) { Info("پنل واج‌بان آماده نیست؛ دوباره تلاش کنید."); return; }
 
             string error;
             Snapshot snap = mode == "document"
@@ -299,7 +299,7 @@ namespace Vajban.WordAddin
             Snapshot snap = null;
             lock (_gate)
             {
-                if (id != null && _snapshots.TryGetValue(id, out snap)) _snapshots.Remove(id);
+                if (id != null) _snapshots.TryGetValue(id, out snap);
             }
             if (origin == null) origin = ActiveControl();
 
@@ -314,6 +314,11 @@ namespace Vajban.WordAddin
                 return;
             }
             ApplyOutcome outcome = WordDocument.Apply(App, snap, text ?? "", Settings.TrackedChanges);
+            // keep the snapshot on failure: the user can fix the problem and retry
+            if (outcome.Ok && id != null)
+            {
+                lock (_gate) _snapshots.Remove(id);
+            }
             SendApplied(origin, outcome.Ok, outcome.Message);
         }
 
@@ -322,7 +327,7 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             ShowPane();
             TaskPaneControl origin = ActiveControl();
-            if (origin == null) return;
+            if (origin == null) { Info("پنل واج‌بان آماده نیست؛ دوباره تلاش کنید."); return; }
             origin.Send(Json.Msg("request-apply"));
         }
 

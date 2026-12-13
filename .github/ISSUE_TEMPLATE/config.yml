@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: vajban engine or web page (vajban-src)
+    url: https://github.com/MHShokuhi/vajban
+    about: Spelling rules, dictionaries and the web UI come from the upstream vajban project. They are not edited in this repository.
+  - name: Security report
+    url: https://github.com/MHShokuhi/vajban-word/security/policy
+    about: Please report vulnerabilities privately instead of opening a public issue.
+  - name: Install and usage help
+    url: https://github.com/MHShokuhi/vajban-word#readme
+    about: Installation, updating and the ribbon buttons are explained in the README.

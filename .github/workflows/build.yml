@@ -80,4 +80,15 @@ jobs:
             exit 0
           }
           git commit -m "Update the installable release package [skip ci]"
-          git push
+          $pushed = $false
+          for ($i = 0; $i -lt 3 -and -not $pushed; $i++) {
+            git push
+            if ($LASTEXITCODE -eq 0) { $pushed = $true; break }
+            # main moved while we were building: rebase the release commit and retry
+            git pull --rebase origin main
+            if ($LASTEXITCODE -ne 0) {
+              git rebase --abort
+              throw 'could not rebase the release commit on main'
+            }
+          }
+          if (-not $pushed) { throw 'could not push the release package' }

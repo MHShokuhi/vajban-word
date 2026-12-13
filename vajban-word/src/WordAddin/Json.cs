@@ -7,6 +7,9 @@ namespace Vajban.WordAddin
     public static class Json
     {
         static readonly JavaScriptSerializer Ser = Create();
+        // Serialize runs on the UI thread while the release check parses on a
+        // background thread; JavaScriptSerializer is not documented thread-safe.
+        static readonly object Gate = new object();
 
         static JavaScriptSerializer Create()
         {
@@ -18,13 +21,13 @@ namespace Vajban.WordAddin
 
         public static string Serialize(object value)
         {
-            return Ser.Serialize(value);
+            lock (Gate) return Ser.Serialize(value);
         }
 
         public static Dictionary<string, object> ParseObject(string json)
         {
             if (string.IsNullOrEmpty(json)) return new Dictionary<string, object>();
-            return Ser.Deserialize<Dictionary<string, object>>(json) ?? new Dictionary<string, object>();
+            lock (Gate) return Ser.Deserialize<Dictionary<string, object>>(json) ?? new Dictionary<string, object>();
         }
 
         public static string Str(Dictionary<string, object> d, string key)

@@ -22,7 +22,7 @@ $addinClsid = '{7B0E2A1C-5D3F-4C8A-9E2B-1F4A6C8D0E31}'
 $ctrlClsid = '{9A4D3F27-8B1E-4E6D-8C5A-2D7F0B3E6C92}'
 
 if (Get-Process WINWORD -ErrorAction SilentlyContinue) {
-    Write-Warning 'Word is running: close it to unload the add-in.'
+    throw 'Word is running: close it and run uninstall.ps1 again.'
 }
 
 foreach ($key in @(

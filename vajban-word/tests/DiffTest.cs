@@ -65,6 +65,14 @@ static class DiffTest
         }
         Check(bigA.ToString(), bigB.ToString());
 
+        // the fallback must be reported, so Word write-back can refuse it instead
+        // of replacing a huge range and losing its formatting
+        bool approximate;
+        Diff.Compute(bigA.ToString(), bigB.ToString(), out approximate);
+        if (!approximate) { fails++; Console.WriteLine("FAIL: the huge diff is not marked approximate"); }
+        Diff.Compute("الف ب", "الف ج", out approximate);
+        if (approximate) { fails++; Console.WriteLine("FAIL: a small diff is marked approximate"); }
+
         Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
         Environment.ExitCode = fails == 0 ? 0 : 1;
     }

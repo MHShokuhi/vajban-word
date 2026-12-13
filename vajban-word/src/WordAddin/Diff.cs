@@ -32,6 +32,18 @@ namespace Vajban.WordAddin
 
         public static List<DiffHunk> Compute(string original, string revised)
         {
+            bool approximate;
+            return Compute(original, revised, out approximate);
+        }
+
+        /// <summary>
+        /// Same as Compute, but also reports when the texts were too large or too
+        /// different for the word-level diff: the result is then one replacement of
+        /// the whole changed middle, which loses formatting when applied to Word.
+        /// </summary>
+        public static List<DiffHunk> Compute(string original, string revised, out bool approximate)
+        {
+            approximate = false;
             var hunks = new List<DiffHunk>();
             if (original == revised) return hunks;
 
@@ -68,6 +80,7 @@ namespace Vajban.WordAddin
             if (steps == null)
             {
                 // too large (or out of memory): one replacement of the whole changed middle
+                approximate = true;
                 var ins = new StringBuilder();
                 for (int i = 0; i < m; i++) ins.Append(tb[pre + i]);
                 hunks.Add(new DiffHunk(offA[pre], offA[ta.Count - suf], ins.ToString()));
