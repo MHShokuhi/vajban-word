@@ -439,6 +439,46 @@ function numberCheck(text: string, index: number, tok: string): PatternResult | 
  */
 function guillemetAcrossLines(text: string, at: number): boolean {
     const c = text[at];
+    // 1.23.0 (the long-text test): parentheses too, in a text with hard line breaks («(در شرح جنگ‌های ایران و ⏎ یونان باستان)»)
+    if (c === "(" || c === ")") {
+        const fwd = c === "(";
+        let n = 0;
+        for (let i = at + (fwd ? 1 : -1); i >= 0 && i < text.length && Math.abs(i - at) <= 600; i += fwd ? 1 : -1) {
+            const ch = text[i];
+            if (ch === "\n") {
+                if (++n > 2) return false;
+                if (/^[ \t]*\n/.test(fwd ? text.slice(i + 1) : text.slice(0, i).split("").reverse().join(""))) return false;
+                continue;
+            }
+            if (ch === (fwd ? ")" : "(")) return n > 0;
+            if (ch === c) return false;
+        }
+        return false;
+    }
+    // a quotation of several paragraphs (a letter in a story): each paragraph opens with «, only the last one closes.
+    // The closer's partner is the nearest guillemet before it, an opener that starts its paragraph; such an opener is
+    // followed, paragraphs later, by another paragraph-opening « or by the closer.
+    const paraStart = (i: number) => /(?:^|\n)[ \t]*$/.test(text.slice(Math.max(0, i - 40), i));
+    if (c === "»") {
+        for (let i = at - 1; i >= 0 && at - i <= 4000; i--) {
+            if (text[i] === "»") break;
+            if (text[i] === "«") {
+                if (paraStart(i) && /\n[ \t]*\n/.test(text.slice(i, at))) return true;
+                break;
+            }
+        }
+    } else if (c === "«" && paraStart(at)) {
+        for (let i = at + 1; i < text.length && i - at <= 4000; i++) {
+            if (text[i] === "»") {
+                if (/\n[ \t]*\n/.test(text.slice(at, i))) return true;
+                break;
+            }
+            if (text[i] === "«") {
+                if (paraStart(i) && /\n[ \t]*\n/.test(text.slice(at, i))) return true;
+                break;
+            }
+        }
+    }
     const step = c === "«" ? 1 : -1;
     const want = c === "«" ? "»" : "«";
     let lines = 0;
@@ -710,7 +750,7 @@ export default createPatternRule<Options>((options) => {
                 if (!persianContext(m.input, m.index) || !unmatchedAt(m.input, m.index)) return null;
                 const c = m[0];
                 // 1.6.8: a quotation that runs over a line break inside a paragraph is closed on a later line
-                if ((c === "«" || c === "»") && guillemetAcrossLines(documentText(), strStart() + m.index)) return null;
+                if ((c === "«" || c === "»" || c === "(" || c === ")") && guillemetAcrossLines(documentText(), strStart() + m.index)) return null;
                 // a guillemet typed backwards, or one the guillemet check asks about (1.5.2): that check's
                 if (c === "«" || c === "»") {
                     const line = quoteLine(m.input, m.index);
@@ -786,6 +826,8 @@ export default createPatternRule<Options>((options) => {
             pattern: / *\.{3,}|(?<=\S) +…/g,
             check: (m) => {
                 if (!persianContext(m.input, m.index) || inForeignToken(m.input, m.index + m[0].length - 1)) return null;
+                // «(ماده…، …، ……)»: after a comma the «…» stands for words left out and keeps its space (1.23.0)
+                if (!m[0].includes(".") && /[،؛:]/.test(m.input[m.index - 1] ?? "")) return null;
                 const message = "سه‌نقطه یک نویسه است («…») و بی‌فاصله به کلمۀ پیش از خود می‌چسبد";
                 // after a dash («— ...آره»، «او — ... که»), not after a word: the dash keeps its space
                 // (the dialogue dash: one space after it), only the dots become «…» (1.5.1)
@@ -894,6 +936,18 @@ export default createPatternRule<Options>((options) => {
     if (on("spacing")) {
         checks.push(
             {
+                // a word run into an opening parenthesis: «کارشناسی(بجز موارد…)» → «کارشناسی (بجز موارد…)» (1.23.0, the
+                // long-text test: five of five missed). Only an aside of two words at least, closed on its line: «کتاب(ها)»،
+                // «علی(ع)»، «فساد(۱)» (a suffix, an honorific, a note's number) are written that way on purpose.
+                pattern: new RegExp(`(?<=${FA_LETTER})\\((?=([^()\\n]{4,})\\))`, "g"),
+                check: (m) => {
+                    const inside = m[1];
+                    if (!new RegExp(FA_LETTER).test(inside) || !/\S\s+\S/.test(inside.trim())) return null;
+                    if (inForeignToken(m.input, m.index - 1)) return null;
+                    return { message: "پیش از پرانتزِ باز یک فاصله می‌آید", replacement: " (", source: SOURCE };
+                }
+            },
+            {
                 // space before a mark: «سلام ،» → «سلام،»
                 // (closing brackets are the next check's; «...» is the ellipsis check's)
                 // (not before a dot that starts a Latin token: «دامنۀ .gt»، «فایل .pdf»)
@@ -902,6 +956,8 @@ export default createPatternRule<Options>((options) => {
                     if (inForeignToken(m.input, m.index - 1)) return null;
                     // «:)»، «;(»: a smiley, not a colon
                     if (/^[:;][()DP]/.test(m.input.slice(m.index + m[0].length, m.index + m[0].length + 2))) return null;
+                    // «(ماده…، …، ……)»: a «…» after a comma stands for words left out, a list item of its own (1.23.0)
+                    if (/[،؛:]/.test(m.input[m.index - 1]) && m.input[m.index + m[0].length] === "…") return null;
                     return { message: "پیش از نشانه فاصله نمی‌آید", replacement: "", source: SOURCE };
                 }
             },

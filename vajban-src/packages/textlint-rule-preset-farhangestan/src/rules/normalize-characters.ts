@@ -185,7 +185,10 @@ export default createPatternRule<Options>((options) => {
             check: (m: RegExpExecArray) => {
                 // 1.14.0: between two words it stands for a break («حس نکنمـحس بکنم»), not a stretch inside one
                 const word = (w: string) => isKnown(w) || !!verbForm(w) || (w.startsWith("ن") && !!verbForm(w.slice(1)));
-                const apart = m[1].length >= 2 && m[2].length >= 2 && !isKnown(m[1] + m[2]) && word(m[1]) && word(m[2]);
+                // (a word stretched in several places is one word: «بخـشنـامـه» is no «بخشن امه»; 1.24.0, the second long-text test)
+                const stretchedBefore = m.input[m.index - 1] === "\u0640";
+                const stretchedAfter = m.input[m.index + m[0].length + m[2].length] === "\u0640";
+                const apart = !stretchedBefore && !stretchedAfter && m[1].length >= 2 && m[2].length >= 2 && !isKnown(m[1] + m[2]) && word(m[1]) && word(m[2]);
                 if (!m[1]) return null;
                 return apart
                     ? { message: `کشیده (ـ) میان دو کلمه آمده است؛ دو کلمه جدا نوشته می‌شوند: «${m[1]} ${m[2]}»`, replacement: " ", alternatives: [" — "], start: m[1].length }

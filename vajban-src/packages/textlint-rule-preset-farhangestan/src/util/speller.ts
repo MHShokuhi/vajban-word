@@ -521,12 +521,105 @@ const VERB_PREFIX_PIECES = new Set(["می", "نمی", "بی", "نا"]);
 const SPLIT_CLOSED = new Set([...FUNCTION_WORDS, "من", "تو", "او", "ما", "شما", "ایشان", "آنها", "اینها", "توی", "روی", "زیر", "برای", "پیش", "پس", "بعد", "قبل", "مثل", "همه", "خود", "یک", "دو", "سه"]);
 /** Both pieces of a glued pair are seen this often in Wikipedia at least (log2 bucket: 11 ≈ 2,000 times). */
 const PAIR_BUCKET = 11;
+/** Words of a closed class that a writer in a hurry runs into the next or the last word (1.24.0). */
+const CLOSED_WORDS = new Set([
+    ...SPLIT_CLOSED, "چرا", "چقدر", "چطور", "کجا", "خیلی", "دیگه", "دیگر", "فقط", "اما", "ولی", "اگر", "اگه", "وقتی", "یه", "رو", "هیچ", "همین", "همان",
+    "اینجا", "آنجا", "اونجا", "اون", "امروز", "دیروز", "فردا", "الان", "بیشتر", "کمتر", "بعداز", "قبل‌از", "چون", "حتی", "هنوز", "شاید", "باید", "چه"
+]);
+CLOSED_WORDS.delete("و");
+/** Is `x` one of the closed-class words of a glued run («از»، «من»، «چرا»)? */
+export const isClosedWord = (x: string): boolean => CLOSED_WORDS.has(x);
+/**
+ * `sk` as two or three whole words, one at least of a closed class: the fewest words, then the most frequent rarest
+ * word. A piece is a word of the dictionaries, the spoken bank or the informal list; a two-letter piece only a closed
+ * word; an open piece seen 512 times in Wikipedia unless it is a spoken word.
+ */
+/** The two-letter words a written text runs into its neighbours: prepositions, «که»، «را»، «هم». */
+const GLUE2 = new Set(["از", "با", "به", "در", "تا", "بر", "که", "را", "هم"]);
+const PREPOSITIONS2 = new Set(["از", "با", "به", "در", "تا", "بر"]);
+/** Does `x` begin with a closed word and go on with a word of the lexicon («ازاین»، «دربرابر»: a run itself)? */
+const hasClosedHead = (x: string): boolean => {
+    const L = lex() ?? NO_LEX;
+    for (let i = 2; i <= Math.min(4, x.length - 2); i++) if (CLOSED_WORDS.has(x.slice(0, i)) && (CLOSED_WORDS.has(x.slice(i)) || (L.get(x.slice(i)) ?? -1) >= PAIR_BUCKET)) return true;
+    return false;
+};
+function closedSplit(sk: string, L: Map<string, number>, spokenText: boolean): string[] | null {
+    const solid = (x: string, plain = false): number => {
+        if (x.length < 2 || SUFFIXES.includes(x) || VERB_PREFIX_PIECES.has(x)) return -1;
+        const b = L.get(x) ?? -1;
+        if (CLOSED_WORDS.has(x)) return Math.max(b, 12);
+        if (x.length < 3) return -1;
+        const spokenWord = BANK.has(x) || INFORMAL.has(x);
+        // (a plain word: of the dictionaries or the spoken lists, or seen some 30 times in Wikipedia)
+        if (plain) return isKnown(x) || spokenWord ? Math.max(b, 0) : -1;
+        // (a run of two closed words is no word of a run: «بیشتر از این», not «بیشتر ازاین»)
+        for (let i = 2; i <= x.length - 2; i++) if (CLOSED_WORDS.has(x.slice(0, i)) && CLOSED_WORDS.has(x.slice(i))) return -1;
+        // (a word with its endings, five letters at least: «امیدوارم»، «برگردد»)
+        const inflected = !plain && x.length >= 5 && accepted(x) && !unaccounted1(x);
+        if (!(isKnown(x) || spokenWord || inflected || !!verbForm(x) || b >= PAIR_BUCKET)) return -1;
+        // (a short spoken piece is no word of a run: «خودتونن» is no «خود تونن»)
+        if (spokenWord && x.length < 5 && b < SUGGEST_BUCKET) return -1;
+        return spokenWord || inflected ? Math.max(b, SUGGEST_BUCKET) : b >= SUGGEST_BUCKET ? b : -1;
+    };
+    let best: { parts: string[]; min: number } | null = null;
+    const take = (parts: string[]) => {
+        if (!parts.some((x) => CLOSED_WORDS.has(x))) return;
+        const min = Math.min(...parts.map((x) => solid(x)));
+        if (min < 0) return;
+        // «یا/یه» after the first word: not when the «ی» is the word's own («بعدیا»، «بوشهریا»، «مهمونیه»)
+        if (parts.some((x, k) => k > 0 && (x === "یا" || x === "یه") && (solid(parts[k - 1] + "ی", true) >= 0 || (L.get(parts[k - 1] + "ی") ?? -1) >= 5))) return;
+        // a short closed word where a longer word begins is that word's beginning: «برنامتو» is «برنامه» + «تو», not
+        // «بر نامتو»; «تاپیکهای» «تاپیک» + «های»; «دفترتالیفات» «دفتر تالیفات»
+        let off = 0;
+        for (const x of parts) {
+            if (x.length <= 3 && CLOSED_WORDS.has(x)) {
+                for (let n = Math.max(4, x.length + 1); off + n <= sk.length; n++) {
+                    const longer = sk.slice(off, off + n);
+                    const rest = sk.slice(off + n);
+                    const word = isKnown(longer) || BANK.has(longer) || INFORMAL.has(longer) || isKnown(longer + "ه") || (/.{4}(?:ها|های)$/.test(longer) && isKnown(longer.replace(/(?:ها|های)$/, ""))) || (!hasClosedHead(longer) && (L.get(longer) ?? -1) >= SUGGEST_BUCKET);
+                    if (word && (rest === "" || SUFFIXES.includes(rest) || SPOKEN_ENDINGS.includes(rest) || solid(rest, true) >= 0 || (L.get(rest) ?? -1) >= SUGGEST_BUCKET)) return;
+                }
+            }
+            off += x.length;
+        }
+        // (of three words the middle short one only a preposition, «که»، «را» or «هم»: «کوچیکتیم» is no «کوچ یک تیم»)
+        if (parts.length === 3 && parts[1].length === 2 && !GLUE2.has(parts[1])) return;
+        // a written sentence (Wikipedia's names: «باربادو» is no «بار با دو»، «کوکابورا» no «کوک ابو را»): of the
+        // two-letter words only a preposition, «که»، «را» or «هم»; of three words every other one a frequent word, and
+        // the short word not the last
+        if (!spokenText) {
+            // («چرامن»: two words, both of the closed class)
+            const bothClosed = parts.length === 2 && parts.every((x) => CLOSED_WORDS.has(x)) && sk.length >= 5;
+            if (!bothClosed && parts.some((x) => x.length === 2 && !GLUE2.has(x))) return;
+            // («ازخودتون»: after a preposition, a spoken word of five letters is a word too)
+            const spokenRest = parts.length === 2 && PREPOSITIONS2.has(parts[0]) && parts[1].length >= 5 && (BANK.has(parts[1]) || INFORMAL.has(parts[1]));
+            // (a written text: «ملیتوی ساردیس» is a name; the closed word of two is the first, or a preposition)
+            if (parts.length === 2 && !bothClosed && !CLOSED_WORDS.has(parts[0]) && !GLUE2.has(parts[1])) return;
+            if (!spokenRest && parts.some((x) => !CLOSED_WORDS.has(x) && (x.length < 3 || (L.get(x) ?? -1) < PAIR_BUCKET))) return;
+            if (parts.length === 3 && (parts[2].length === 2 || parts.filter((x) => x.length === 2).length > 1)) return;
+        } else if (parts.length === 3 && parts.filter((x) => x.length === 2).length > 1) return;
+        if (!best || parts.length < best.parts.length || (parts.length === best.parts.length && min > best.min)) best = { parts, min };
+    };
+    // a word with one spoken ending is no run: «اینجوریه» is «اینجوری» + «ه», not «این جوریه»
+    if (/[هاومتش]$/.test(sk) && (solid(sk.slice(0, -1), true) >= 0 || (L.get(sk.slice(0, -1)) ?? -1) >= 3)) return null;
+    // two plain words run together are no run of three with a short word between («جانبازقطع» is no «جانب از قطع»،
+    // «خدایاشکرت» no «خدا یا شکرت»)
+    for (let i = 3; i <= sk.length - 3; i++) {
+        const [a, b] = [sk.slice(0, i), sk.slice(i)];
+        if (!CLOSED_WORDS.has(a) && !CLOSED_WORDS.has(b) && solid(a, true) >= 0 && solid(b, true) >= 0) return null;
+    }
+    for (let i = 2; i <= sk.length - 2; i++) {
+        take([sk.slice(0, i), sk.slice(i)]);
+        for (let j = i + 2; j <= sk.length - 2; j++) take([sk.slice(0, i), sk.slice(i, j), sk.slice(j)]);
+    }
+    return best ? (best as { parts: string[]; min: number }).parts : null;
+}
 /**
  * Two frequent words run together (1.19.0, the Fable audit: «کتابخوب»، «برایمن»، «وقتیآمد», 1,365 times in 1.7 million
  * blog words, about 39 in 40 real): a word nothing accounts for (as unaccounted, but for the run-together pieces), cut in
  * exactly one place into two words of the lexicon seen some 2,000 times each. The two words, or null.
  */
-export function gluedPair(raw: string): [string, string] | null {
+export function gluedPair(raw: string, spokenText = false): string[] | null {
     return withLilak(() => {
         const L = lex();
         if (!L || L.size === 0 || raw.length > MAX_WORD || raw.includes(ZWNJ)) return null;
@@ -545,7 +638,11 @@ export function gluedPair(raw: string): [string, string] | null {
         }
         // («برایمن»: «برای من»، not «برا یمن»: when two cuts, the one cut into two words of the dictionaries)
         if (cuts.length > 1) cuts.splice(0, cuts.length, ...cuts.filter(([a, b]) => isKnown(a) && isKnown(b)));
-        if (cuts.length !== 1) return null;
+        // (1.24.0, the second long-text test: a spoken text that drops its spaces, «چرامن»، «بیشترازاین»، «ازخودتون»،
+        // «دیروزبه»: two or three words, one of them a preposition, a pronoun or another word of a closed class)
+        const one = cuts.length === 1 ? cuts[0] : closedSplit(sk, L, spokenText);
+        if (!one) return null;
+        cuts.splice(0, cuts.length, one as [string, string]);
         pieceMin = 5;
         strictPieces = true;
         let ok: boolean;
@@ -555,7 +652,11 @@ export function gluedPair(raw: string): [string, string] | null {
             pieceMin = 0;
             strictPieces = false;
         }
-        return ok || spokenInflection(sk, true) ? null : cuts[0];
+        if (ok) return null;
+        // («ازخودتون»: the spoken ending is on the second word, «از خودتون», not on a word «ازخود»)
+        const [first, ...rest] = cuts[0];
+        const afterPreposition = (cuts[0].every((x) => CLOSED_WORDS.has(x)) && !/^ی[اه]$/.test(rest[rest.length - 1])) || (PREPOSITIONS2.has(first) && rest.every((x) => CLOSED_WORDS.has(x) || accepted(x) || spokenInflection(x, true)));
+        return !afterPreposition && spokenInflection(sk, true) ? null : cuts[0];
     });
 }
 /**
@@ -1168,7 +1269,7 @@ function vowelLeftOutOfName(w: string, L: Map<string, number>, bucket: number): 
  * A frequent dictionary word one sure slip from `raw` (1.19.0 review): a letter left out, also with «أ» for «ا» («تامن» ←
  * «تأمین»), a sure homophone, or a look-alike letter. A reading that makes the other answer («تا من»، «جزایی») a guess.
  */
-export function frequentNeighbour(raw: string, minBucket = 11): string | null {
+export function frequentNeighbour(raw: string, minBucket = 11, anyMissing = false): string | null {
     const L = lex();
     if (!L || L.size === 0) return null;
     const w = skeleton(normalize(raw));
@@ -1180,7 +1281,7 @@ export function frequentNeighbour(raw: string, minBucket = 11): string | null {
         const kind = editKind(w, k);
         // (a homophone: from 128 times; a vowel letter left out, not «ه»: «بمن» is «به من», not «بهمن»)
         // (1.21.0: also a letter typed twice inside, «متغییر» ← «متغیر»; not the last one: «منن» is «متن» more than «من»)
-        const ok = kind === "homophone" ? b >= Math.min(minBucket, 7) : kind === "missing" ? /[اوی]/.test(diffLetter(w, k, 1)) : (kind === "double" && c !== w.slice(0, -1)) || (kind === "near" && LOOK_ALIKE.some((g) => g.includes(diffLetter(w, k, 0)) && g.includes(diffLetter(w, k, 1))));
+        const ok = kind === "homophone" ? b >= Math.min(minBucket, 7) : kind === "missing" ? anyMissing || /[اوی]/.test(diffLetter(w, k, 1)) : (kind === "double" && c !== w.slice(0, -1)) || (kind === "near" && LOOK_ALIKE.some((g) => g.includes(diffLetter(w, k, 0)) && g.includes(diffLetter(w, k, 1))));
         if (!ok || (kind !== "homophone" && b < minBucket) || !(isKnown(c) || LILAK.has(c)) || ENCYCLOPEDIC.has(c)) return;
         if (!best || b > best[1]) best = [c, b];
     };
@@ -1211,7 +1312,9 @@ export function weakNearFrequent(raw: string): string | null {
         if (ACCEPT.has(w) && (L.has(w) || spokenInflection(w, true))) return null;
         const b = L.get(w) ?? -1;
         if (b > 2) return null;
-        const fn = frequentNeighbour(raw, 11);
+        // (1.24.0, the second long-text test: «فرستده» ← «فرستنده»: any letter left out of a long word that is in no list at
+        // all, not only a vowel letter)
+        const fn = frequentNeighbour(raw, 11, b === -1 && w.length >= 6 && !ACCEPT.has(w));
         const fb = fn ? (L.get(fn) ?? -1) : -1;
         if (!fn || fb < b + 9) return null;
         // a word with endings counts when its pieces are within 16 times as common as the neighbour («کتابش»), not a rare

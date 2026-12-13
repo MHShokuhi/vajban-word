@@ -86,7 +86,8 @@ function key(s: string): string {
 }
 
 /** Joined suffixes after a hamza word: «تاثیرات»، «ماموران»، «متاسفانه»، «تاثیرگذار». */
-const HAMZA_SUFFIX = "(ات|ها|های|ی|ای|یی|ان|انه|ش|شان|تر|ترین|گذار|گذاری|پذیر|پذیری|آمیز|یت)?";
+// (1.23.0: the Arabic plural «ین»: «مسوولین»، «مامورین»)
+const HAMZA_SUFFIX = "(ات|ها|های|ی|ای|یی|ان|انه|ین|یه|ش|شان|تر|ترین|گذار|گذاری|پذیر|پذیری|آمیز|یت)?";
 const HAMZA_ENTRIES = new Set<Entry>(hamza.entries as Entry[]);
 /** The book's list of words with several spellings takes the same suffixes (1.21.0: «اطاقش»، «اطاق‌ها» ← «اتاقش»، «اتاق‌ها»). */
 /** (only plural and pronoun endings: «ی/ای/ان» make other words, «قفصی» is of «قفصه», not «قفسی») */
@@ -101,6 +102,15 @@ function buildIndex(enabled: Options["dictionaries"]) {
             for (const form of entry.from) {
                 if (!map.has(form)) map.set(form, entry);
             }
+        }
+    }
+    // a hamza word written with «ئ» where the book's form has «أ» before «ی» (1.23.0, the long-text test: «تائید» got a blue
+    // «تایید»; the book's table has «تأیید»): every listed form in «…ایی…» also as «…ائی…»
+    for (const entry of hamza.entries as Entry[]) {
+        if (enabled?.hamza === false) break;
+        for (const form of entry.from) {
+            const alias = form.replace(/ایی/, "ائی");
+            if (alias !== form && alias !== entry.to && !map.has(alias)) map.set(alias, entry);
         }
     }
     // longest forms first, so «در حالی که» wins over shorter overlaps
@@ -171,6 +181,8 @@ export default createPatternRule<Options>((options) => {
                     if (m[1] === "راس" && (!m[2] || m[2] === "ی") && spokenAt(registerSegments(m.input), m.index)) return null;
                     // a suffix only after a hamza word («تاثیرات») or a word of the book's several-spellings list («اطاقش»); other lists match the word alone
                     const suffix = m[2] ?? "";
+                    // «مأمورین»، «تأییدیه»، not the name «رایین» («رأی» + «ین»)
+                    if ((suffix === "ین" || suffix === "یه") && m[1].length < 4) return null;
                     if (suffix && !HAMZA_ENTRIES.has(entry) && !(MULTI_ENTRIES.has(entry) && MULTI_SUFFIX.test(suffix))) return null;
                     // an Arabic compound name keeps its «ة»: the book's «مشکوة‌الدینی»، «حیوة‌الحیوان» («به همان شکل حفظ می‌شوند»;
                     // 1.19.0, the Fable audit)

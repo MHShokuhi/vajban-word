@@ -20,6 +20,7 @@ import hazmAdjectives from "../dict/hazm-adjectives.json";
 import { createPatternRule } from "../util/pattern-rule";
 import { START, END, LETTER, LETTER_RANGE, NON_JOINING, ZWNJ, joinWithHalfSpace } from "../util/persian";
 import { isKnown, isDictionaryWord, pronouncedHe } from "../util/words";
+import { corpusBucket } from "../util/speller";
 
 export interface Options {
     mode?: "recommended" | "required-only";
@@ -51,6 +52,9 @@ const SPACED = new RegExp(
     "g"
 );
 
+// «خانواده هاشون»، «درس هاش»: the spoken pronouns after «ها» (1.23.0, the long-text test)
+const SPACED_SPOKEN = new RegExp(`${START}(${LETTER}[${LETTER_RANGE}${ZWNJ}]*${LETTER}) +ها(شون|مون|تون|ش)${END}`, "g");
+
 const COMMON_NOUNS = new Set<string>(commonNouns.words);
 const ADJECTIVES = new Set<string>(hazmAdjectives.adjectives);
 
@@ -65,6 +69,14 @@ export default createPatternRule<Options>((options) => ({
             })
         },
         {
+            pattern: SPACED_SPOKEN,
+            // («هامون» is a name too, «دریاچه هامون»: a guess)
+            check: (m) =>
+                isKnown(m[1]) && !/^(?:این|آن|اون|چه|که)$/.test(m[1])
+                    ? { message: "«ها»ی جمع با فاصلۀ کامل نوشته نمی‌شود", replacement: joinWithHalfSpace(m[1], "ها" + m[2]), ...(m[2] === "مون" ? { fix: false } : {}) }
+                    : null
+        },
+        {
             pattern: PATTERN,
             check: (m) => {
                 const stem = m[1];
@@ -75,6 +87,13 @@ export default createPatternRule<Options>((options) => ({
                 if (isDictionaryWord(m[0]) && !isKnown(stem)) return null;
                 if (stem.length < 2) return null;
                 // «خانهای» = «خانه» + «ای», «خستهایم» = «خسته» + «ایم», not a plural
+                // «لبهای ما»، «گلهای اول بهار»، «ساعتهای دراز»: before a noun or an adjective, and the word without «ه» the
+                // far more frequent one («لب»، not «لبه»): the plural as the recommendation, a suggestion (1.23.0, the long-text
+                // test: five such cards in one story, none of them «…ه‌ای»)
+                const after = m.input.slice(m.index + m[0].length).match(/^ +([\u0621-\u06cc\u200c]+)/)?.[1];
+                const pluralOnly =
+                    suffix === "ی" && after !== undefined && !/^(است|بود|که|و|را|هم|شد|نیست|هست|می|نمی)$/.test(after) && !/^ن?می\u200c?/.test(after) &&
+                    COMMON_NOUNS.has(stem) && ((corpusBucket(stem) ?? -1) >= (corpusBucket(stem + "ه") ?? -1) + 2 || /^(?:من|تو|او|ما|شما|آنها|آن‌ها|ایشان|وی|خود|خودش|خودم|خودت|خودمان|خودشان|آن|این)$/.test(after));
                 if ((suffix === "ی" || suffix === "یم") && isKnown(stem + "ه")) {
                     const copula = stem + "ه" + ZWNJ + "ا" + suffix;
                     // a rare «Xه» («هله» in «هلهایم», a name) is not enough for an automatic fix
@@ -89,6 +108,16 @@ export default createPatternRule<Options>((options) => ({
                     const next = m.input.slice(m.index + m[0].length).match(/^ +([\u0621-\u06cc\u200c]+)/)?.[1];
                     const nounNext = suffix === "ی" && next !== undefined && !/^(است|بود|که|و|را|هم|شد|نیست|هست|می|نمی)$/.test(next) && !/^ن?می\u200c?/.test(next);
                     const [first, second] = nounNext ? [plural, copula] : [copula, plural];
+                    // the plural by far the likelier: the recommendation, a suggestion, the other reading still offered
+                    if (pluralOnly) {
+                        return {
+                            message: `کتاب جدانویسی «ها» را توصیه می‌کند: «${plural}»؛ پیوسته هم درست است (اگر «${copula}» است، آن هم با نیم‌فاصله)`,
+                            replacement: plural,
+                            alternatives: [copula],
+                            kind: "suggestion",
+                            fix: false
+                        };
+                    }
                     return {
                         message: `این کلمه دو خوانش دارد: «${first}» یا «${second}»؛ هر دو با نیم‌فاصله`,
                         replacement: first,

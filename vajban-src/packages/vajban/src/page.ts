@@ -437,15 +437,23 @@ export async function fixText(text: string, s: Settings, level: Level, digits: b
     autoBox.checked = true;
     const applied: Applied[] = [];
     input.value = text;
-    text = await autoFixTracked(text, applied);
-    if (level === "certain") {
-        for (let round = 0; round < 3; round++) {
-            input.value = text;
-            const msgs = await visible(text, await lint(text));
-            const next = applyCertainTracked(text, msgs, applied);
-            if (next === text) break;
-            text = next;
+    // (1.24.0, the audit: a certain fix can leave a typing fix behind it, «!خدا» inside a pair of quotes that was fixed
+    // first, and a second call then changed the text again; as on the site, where the typing fixes run after every
+    // change, the two take turns until the text holds still)
+    for (let turn = 0; turn < 4; turn++) {
+        const before = text;
+        text = await autoFixTracked(text, applied);
+        if (level === "certain") {
+            for (let round = 0; round < 3; round++) {
+                input.value = text;
+                const msgs = await visible(text, await lint(text));
+                const next = applyCertainTracked(text, msgs, applied);
+                if (next === text) break;
+                text = next;
+            }
         }
+        if (text === before) break;
+        input.value = text;
     }
     if (digits) {
         // app.ts convertAllDigits: the digit cards of a plain lint (ignored or hidden ones too), at once

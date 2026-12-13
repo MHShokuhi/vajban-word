@@ -106,6 +106,96 @@ static class WordRoundTripTest
             Check(table.Cell(1, 1).Range.Text.Contains("یک الف"), "table cell corrected, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
             Check(table.Cell(1, 2).Range.Text.Contains("ب ب"), "neighbouring cell untouched");
 
+            // offsets after several cell marks (and after the table) stay aligned
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 2, 2);
+            table.Cell(1, 1).Range.Text = "الف";
+            table.Cell(1, 2).Range.Text = "ب";
+            table.Cell(2, 1).Range.Text = "پ";
+            table.Cell(2, 2).Range.Text = "ت";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("ت", "ث").Replace("پایان", "پیدا"), false);
+            Check(outcome.Ok, "apply in later cells: " + outcome.Message);
+            Check(table.Cell(2, 2).Range.Text.Contains("ث"), "last cell corrected, got: " + table.Cell(2, 2).Range.Text.Replace("\a", "|"));
+            Check(table.Cell(2, 1).Range.Text.Contains("پ"), "cell before it untouched, got: " + table.Cell(2, 1).Range.Text.Replace("\a", "|"));
+            Check(doc.Content.Text.Contains("پیدا"), "text after table corrected");
+
+            // a change that starts on the paragraph mark ending a cell/row must
+            // not hit Word's "not a valid action for the end of a row"
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "الف";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            string extraParagraph = snap.PaneText.Replace("الف\n\a", "الف\n\n\a");
+            outcome = WordDocument.Apply(app, snap, extraParagraph, false);
+            Check(outcome.Ok, "apply at cell end: " + outcome.Message);
+            Check(table.Cell(1, 1).Range.Text.Contains("الف"), "cell text kept after adding a paragraph");
+
+            // inserting text into an empty cell (right before its cell mark)
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 2);
+            table.Cell(1, 1).Range.Text = "الف";
+            table.Cell(1, 2).Range.Text = "";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            string emptyCellText = snap.PaneText.Replace("الف\n\a\n\a", "الف\n\a\nب\a");
+            outcome = WordDocument.Apply(app, snap, emptyCellText, false);
+            Check(outcome.Ok, "apply in empty cell: " + outcome.Message);
+            Check(table.Cell(1, 2).Range.Text.Contains("ب"), "empty cell filled, got: " + table.Cell(1, 2).Range.Text.Replace("\a", "|"));
+
+            // inserting at the row mark stays at the end of the last cell
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "الف";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            string rowMarkText = snap.PaneText.Replace("\a\n\a", "\aX\n\a");
+            outcome = WordDocument.Apply(app, snap, rowMarkText, false);
+            Check(outcome.Ok, "apply at row mark: " + outcome.Message);
+            Check(table.Cell(1, 1).Range.Text.Contains("الفX"), "row mark text kept in last cell, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+
+            // content-control tags take Word positions but no text characters
+            doc.Content.Text = "قبل\rبعد\r";
+            doc.ContentControls.Add(Word.WdContentControlType.wdContentControlRichText, doc.Paragraphs[1].Range);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("بعد", "پس"), false);
+            Check(outcome.Ok, "apply after content control: " + outcome.Message);
+            Check(doc.Content.Text.Contains("پس"), "text after content control corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+            Check(doc.ContentControls.Count == 1, "content control kept, count=" + doc.ContentControls.Count);
+
+            // field codes take Word positions but no text characters: offsets
+            // after a field must still land on the right text
+            doc.Content.Text = "قبل\r";
+            Word.Range fieldAt = doc.Range(doc.Content.End - 1, doc.Content.End - 1);
+            doc.Fields.Add(fieldAt, -1, "PAGE", true);
+            doc.Content.InsertAfter("بعد\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("قبل", "پیش").Replace("بعد", "پس"), false);
+            Check(outcome.Ok, "apply around field: " + outcome.Message);
+            Check(doc.Content.Text.Contains("پیش") && doc.Content.Text.Contains("پس"), "text around field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+            Check(doc.Fields.Count == 1, "field kept, count=" + doc.Fields.Count);
+
+            // a field with no result (XE) still maps, and is not edited
+            doc.Content.Text = "قبل\rبعد\r";
+            fieldAt = doc.Range(doc.Paragraphs[1].Range.End - 1, doc.Paragraphs[1].Range.End - 1);
+            doc.Fields.Add(fieldAt, -1, "XE \"x\"", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("بعد", "پس"), false);
+            Check(outcome.Ok, "apply after resultless field: " + outcome.Message);
+            Check(doc.Content.Text.Contains("پس"), "text after resultless field corrected");
+            Check(doc.Fields.Count == 1, "resultless field kept, count=" + doc.Fields.Count);
+
+            // the same through a selection that starts on the field
+            app.Selection.SetRange(doc.Content.Start + "پیش\r".Length, doc.Content.End);
+            Snapshot fieldSel = WordDocument.ReadSelection(app, out error);
+            Check(fieldSel != null, "read selection with field: " + (error ?? ""));
+            outcome = WordDocument.Apply(app, fieldSel, fieldSel.PaneText.Replace("پس", "دیگر"), false);
+            Check(outcome.Ok, "apply selection after field: " + outcome.Message);
+            Check(doc.Content.Text.Contains("دیگر"), "selection text after field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+            Check(doc.Fields.Count == 1, "field kept after selection apply, count=" + doc.Fields.Count);
+
             // a header with text is reported as not pulled
             doc.Content.Text = "متن سند\r";
             doc.Sections[1].Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary].Range.Text = "سرصفحه\r";

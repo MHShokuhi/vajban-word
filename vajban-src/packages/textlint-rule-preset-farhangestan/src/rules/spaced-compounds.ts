@@ -324,6 +324,10 @@ export default createPatternRule(() => ({
                     }
                 }
                 if (amb) {
+                    // «پشت سر زنش»، «به چشم چپش»: after a preposition a part of the body is its own word («پشت سر»), and the
+                    // last part a noun with its pronoun («زن» + «ش»), not a part of «سرزنش» (1.24.0, the second long-text test)
+                    const lastPart = e.spaced.split(" ").pop() ?? "";
+                    if (/^(?:ش|م|ت|شان|مان|تان)$/.test(suf) && /^(?:سر|دست|پا|چشم|رو|پشت|دل|گوش|دهان|زبان) /.test(e.spaced) && NOUN.has(lastPart) && /^(?:پشت|خود|روی|بالای|کنار|پیش|نزد|با|از|به|بر|برای|دنبال|همراه|زیر|تا)$/.test(prevWord ?? "")) return null;
                     // (a pair with «و» is a noun before a light verb too: «پرس و جو کرد»; «به/با» + noun is an adverb before any verb: «به سرعت رفت»، «دو برابر شد»)
                     if (!e.spaced.includes(" و ") && !/^(?:به|با) |^\S+ برابر$/.test(e.spaced) && LIGHT_VERB.test(m.input.slice(m.index + end))) return null;
                     // «با توجه به احتمال خطر»، «نسبت به سرعت نور»: «به/با» is a preposition after a word that takes it

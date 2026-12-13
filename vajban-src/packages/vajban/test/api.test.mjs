@@ -274,3 +274,19 @@ test("1.14.1: a guess never rides on a certain fix's card, and no rule reads a w
     assert.equal((await vajban.fix("گ\u200Dوهر، ن\u200Dوروز")).text, "گوهر، نوروز");
     assert.deepEqual(brief(await vajban.check("او می\u200Dخواهد برود.")), [["می\u200Dخواهد", "warning", ["می\u200Cخواهد"], "invisible"]]);
 });
+
+// 1.24.0, the all-rules audit
+test("check(): a text that begins with a BOM gets its fixes in the right place", async () => {
+    const issues = await vajban.check("﻿ داروي سيخ");
+    assert.deepEqual(issues.filter((i) => i.rule === "normalize-characters").map((i) => [i.text, i.replacements[0]]), [["داروي", "داروی"], ["سيخ", "سیخ"]]);
+    assert.equal(issues[0].text, "﻿");
+    assert.match(issues[0].message, /BOM/);
+});
+
+test("fix(): a second call changes nothing", async () => {
+    for (const text of ["«وقتی برگشتم یخ کردم!امیدوارم خوب باشی…» میدونم میخوام برگردم!دستمو میگیری؟", "گل] زیبا ترین درو ( بخصوص کبد ) مي دادند !خدا"]) {
+        const once = (await vajban.fix(text)).text;
+        assert.equal((await vajban.fix(once)).text, once);
+        assert.deepEqual((await vajban.check(once)).filter((i) => i.auto), []);
+    }
+});

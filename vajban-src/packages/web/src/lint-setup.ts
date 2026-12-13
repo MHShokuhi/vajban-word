@@ -287,7 +287,15 @@ export async function lintText(kernel: Kernel, text: string, s: Settings, forFix
         if (!o) optionCache.set(k, (o = lintOptions(s, forFix, autoOnly, part)));
         return o;
     };
-    const run = async (part: Part) => (await kernel.lintText(text, opts(part))).messages as unknown as Msg[];
+    // (1.24.0, the audit: the linter drops a BOM at the start of the text and its fixes then sit one letter to the left,
+    // «داروي» → «داریي»; it reads a word joiner there instead, which the invisible rule removes the same way)
+    const bom = text.startsWith("\uFEFF");
+    const linted = bom ? "\u2060" + text.slice(1) : text;
+    const run = async (part: Part) => {
+        const messages = (await kernel.lintText(linted, opts(part))).messages as unknown as Msg[];
+        if (bom) for (const m of messages) if (m.range[0] === 0 && m.message.includes("word joiner")) m.message = m.message.replace("word joiner", "BOM");
+        return messages;
+    };
     const register = s.register ?? "auto";
     const segs = register === "auto" ? registerSegments(text) : [];
     const anySpoken = register === "spoken" || segs.some((x) => x.spoken);

@@ -41,6 +41,8 @@ function verbish(r: string, infinitive = false, spokenEndings = false): boolean 
     }
     return false;
 }
+/** «ب» + a verb stem or form: «ببخش»، «بگیرد» (the caller decides by what is around it). */
+export const beVerb = (w: string): boolean => /^ب[^ه]/.test(w) && verbish(w.slice(1));
 const isVerb = (w: string): boolean => !!verbForm(w) || (/^ن?می/.test(w) && !!verbForm(w.replace(/^ن?می‌?/, "")));
 const isInfinitive = (r: string): boolean => /ن$/.test(r) && PAST.has(r.slice(0, -1));
 
@@ -78,12 +80,23 @@ export function gluedWord(w: string, spokenSentence = false): Glued | null {
     // a word in «ه» with the «ی» of the ezafe or of one («بار و بنهی»): the ezafe rules', not «به نهی» (1.19.0 review)
     if (/هی$/.test(w) && known(w.slice(0, -1))) return null;
     // a word seen often in Wikipedia is a word, not two («برایمان»، «بارها»)
-    if (bucket(w) > 4) return null;
+    // (1.23.0, the long-text test: but the old joined «ب» is in Wikipedia too, in every quoted old text: «باو»، «باین»،
+    // «بدست»، «برنگ»، «بدور» are in no dictionary, and what follows the «ب» is a pronoun, or a common noun far more frequent
+    // than the joined form; of the 113 such forms of the Wikipedia list the ones left out are verbs («ببرد») and
+    // two-letter rests («بوی»، «بنو»). The noun ones a guess: «بسنت» may be a name.)
+    let old = false;
+    if (bucket(w) > 4) {
+        const r = w.slice(1);
+        // (not «بوی»: «بو» with the ezafe)
+        const pron = GLUED_PRONOUNS.has(r) && r !== "هر" && r !== "یک" && bucket(w) <= 8 && !(w.endsWith("ی") && known(w.slice(0, -1)));
+        if (!/^ب[^ه]/.test(w) || !(pron || (r.length >= 3 && commonNoun(r) && bucket(r) >= 12 && bucket(r) >= bucket(w) + 3 && !verbish(r) && !isVerb(w)))) return null;
+        old = !pron;
+    }
     // spoken «به/با» + a pronoun: «بهمون»، «بهت»، «باهات»
     if (/^(?:به|باها?|از)(?:م|ت|ش|مون|تون|شون|ات|اش|ام|ون)$/.test(w)) return null;
     // the plural of a two-letter word: «برها» (groups)
     if (/ها$/.test(w) && w.length <= 4 && known(w.slice(0, -2))) return null;
-    let guess = false;
+    let guess = old;
     // a known part before a ZWNJ («بیک‌بار»، but «بازی‌ست»، «باده‌ها»): a guess
     if (w.includes(ZWNJ) && !w.startsWith("به" + ZWNJ) && known(w.split(ZWNJ)[0])) guess = true;
     // a frequent word with a pronoun ending: «برایمان»، «ازشان»، «بعدم»
@@ -125,7 +138,15 @@ export function gluedWord(w: string, spokenSentence = false): Glued | null {
         if (p === "ب" && r.startsWith("ه") && !full) continue;
         if (full && !(GLUED_PRONOUNS.has(r) || (known(r) && bucket(r) >= 10))) continue;
         const mi = /^ن?می/.test(r) && isVerb(r);
-        const br = bucket(r);
+        let br = bucket(r);
+        // «بدستم»، «بسرش»: a frequent common noun with a pronoun ending counts as the noun does (1.23.0)
+        // (1.24.0: after «با» and «از» too: «بادوستم»، «ازدستش»)
+        if ((p === "ب" && !full) || p === "با" || p === "از") {
+            for (const e of POSSESSIVE) {
+                const stem = r.slice(0, -e.length);
+                if (r.endsWith(e) && stem.length >= 2 && commonNoun(stem) && bucket(stem) >= 12) br = Math.max(br, bucket(stem) - 3);
+            }
+        }
         if (!(br >= MIN_REST[p] || GLUED_PRONOUNS.has(r) || (p === "و" && mi && br >= 6))) continue;
         if (p === "که" && !AFTER_KE.has(r)) continue;
         // a two-letter rest: a known frequent word («بحد»، «بآب»، «بصد»، «بکف»)
@@ -158,6 +179,8 @@ export function gluedWord(w: string, spokenSentence = false): Glued | null {
             found.push({ to: afterBe("ه" + r), score: bucket("ه" + r), weak: false, guess: maybe });
             continue;
         }
+        // a form Wikipedia has, the rest no common noun, no pronoun and in no dictionary: a term («براکی‌سفالی»), not «به راکی» (1.23.0)
+        if (p === "ب" && !full && bucket(w) >= 3 && !(GLUED_PRONOUNS.has(r) || mi || commonNoun(r) || r in FARHANG || known(r) || (r.endsWith("ی") && commonNoun(r.slice(0, -1))))) continue;
         found.push({ to: p === "ب" ? afterBe(r) : p + " " + rest, score: GLUED_PRONOUNS.has(r) ? 20 : br, weak: !(GLUED_PRONOUNS.has(r) || mi || commonNoun(r) || r in FARHANG), guess: maybe });
     }
     // «را» run into the word before it: «خدارا»، «سررا»، «عثمانی‌را»; only after a known word («یانگرا»، «کامارا» are names)

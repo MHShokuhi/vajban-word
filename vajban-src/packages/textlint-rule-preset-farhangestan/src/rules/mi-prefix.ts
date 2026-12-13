@@ -18,7 +18,7 @@
  * با فاصلۀ کامل نوشته می‌شود (همی نیست اندر دوزخ…) و تشخیص این دو خودکار نیست.
  */
 import { isKnown } from "../util/words";
-import { createPatternRule } from "../util/pattern-rule";
+import { createPatternRule, documentText } from "../util/pattern-rule";
 import { START, END, LETTER, LETTER_RANGE, WORD_CHAR, ZWNJ } from "../util/persian";
 import hazmVerbs from "../dict/hazm-verbs.json";
 import { spoken } from "../util/colloquial";
@@ -36,7 +36,8 @@ const PRESENT_ENDINGS = ["یم", "ید", "ند", "م", "ی", "د"];
 const PAST_ENDINGS = ["یم", "ید", "ند", "م", "ی", ""];
 /** Stems Hazm's list lacks (1.14.0: «میغلتد» was not marked): «غلتیدن» (the book's «غلت», not «غلط»: «غلطی» is a noun). */
 export const PRESENT = new Set([...hazmVerbs.present, "غلت"]);
-export const PAST = new Set([...hazmVerbs.past, "غلتید"]);
+// (1.23.0: the regular past in «ید» of verbs Hazm lists with the irregular one only: «گردیدند»، «جهید»، «رهیدند»، «رویید»)
+export const PAST = new Set([...hazmVerbs.past, "غلتید", ...["گرد", "جه", "ره", "روی"].filter((s) => hazmVerbs.present.includes(s) || s === "روی").map((s) => s + "ید")]);
 /** A past participle, also negative or with «می»: «زده»، «نزده»، «نکرده»، «می‌رفته». */
 export function isParticiple(word: string): boolean {
     if (!word.endsWith("ه")) return false;
@@ -106,7 +107,8 @@ export function verbForm(rest: string): string | null {
 
 // optional preverb (برمی‌گردد، درمی‌گرفت…), then می/نمی, then the verb, all joined
 // (not after a separated preverb: «فرو میریزد» is handled as a whole below)
-const JOINED = new RegExp(`(?<!(?:بر|فرا|فرو|ور|وا) +)${START}(بر|در|باز|فرا|فرو|ور|وا)?(ن?می)(${LETTER}+)${END}`, "g");
+// (1.23.0: the preverb a whole word: «دور میروی» is no «ور» + «میروی», and got no card)
+const JOINED = new RegExp(`(?<!(?<!${LETTER})(?:بر|فرا|فرو|ور|وا) +)${START}(بر|در|باز|فرا|فرو|ور|وا)?(ن?می)(${LETTER}+)${END}`, "g");
 
 /**
  * Prefix verbs written apart without «می» (ب-۷، ص ۶۳): only pairs that cannot be
@@ -128,6 +130,22 @@ const S_PREFIX = "دستور خط، ترکیب‌ها، ب-۷، ص ۶۳–۶۴";
 const DAR_STEMS = /^(?:آی|آور|گیر|افت|رو|ربا|ماند|مان)/;
 /** «باز» as a verb prefix («بازمی‌گردد»، «بازمی‌دارد»), not the adjective of «باز می‌کند» (opens). */
 const BAZ_STEMS = /^(?:ن?می)?(?:گرد|گشت|دار|داشت|گو|گفت|یاب|یافت|ستان|ستاند|مان|ماند|شناس|شناخت)/;
+
+/** How many sure joined «می» verbs the whole text has («میکردم»، «نمیرفت»): the writer's habit (1.23.0). */
+let miDoc: string | null = null;
+let miCount = 0;
+function joinedMiInText(): number {
+    const doc = documentText();
+    if (doc !== miDoc) {
+        miDoc = doc;
+        miCount = 0;
+        for (const x of doc.matchAll(new RegExp(`${START}ن?می(${LETTER}{2,})${END}`, "g"))) {
+            if (!NOT_VERBS.has(x[0]) && !isKnown(x[0]) && !(x[0].endsWith("ی") && isKnown(x[0].slice(0, -1))) && verbForm(x[1])) miCount++;
+            if (miCount >= 3) break;
+        }
+    }
+    return miCount;
+}
 
 export default createPatternRule(() => ({
     source: SOURCE,
@@ -180,11 +198,19 @@ export default createPatternRule(() => ({
         {
             pattern: JOINED,
             check: (m) => {
-                if (NOT_VERBS.has(m[0])) return null;
+                // «میدانی» (of the square), «میگوی» («میگو», shrimp, + «ی»): another word too. Where the text itself joins
+                // «می» to its verbs («میکردم»، «میرفت» three times at least) it is that text's verb, a guess (1.23.0, the
+                // long-text test: «میدانی این بدبختی میآورد» in a story that writes every «می» joined)
+                if (NOT_VERBS.has(m[0]) || (m[0].endsWith("ی") && isKnown(m[0].slice(0, -1)) && !m[1])) {
+                    const f = verbForm(m[3]);
+                    if (!f || !/[مدیت]$/.test(f) || joinedMiInText() < 3) return null;
+                    // after a preposition or a noun's ezafe it is the other word: «با میدانی سیم‌پیچ»، «مسابقات میدانی»
+                    if (/(?:^|[^\u0621-\u06cc])(?:با|از|در|به|بر|تا|برای|های|ات|ی) $/.test(m.input.slice(Math.max(0, m.index - 8), m.index))) return null;
+                    const to = (m[1] ?? "") + m[2] + ZWNJ + f;
+                    return { message: `اگر «${m[0]}» فعل است، «${m[2]}» با نیم‌فاصله به آن می‌چسبد: «${to}»`, replacement: to, fix: false };
+                }
                 // «می میرم»: the verb «میرم» after a lone «می», not «می» + «رم» (1.6.6)
                 if (!m[1] && afterLoneMi(m.input, m.index) && verbForm(m[0])) return null;
-                // «میگوی» is «میگو» (shrimp) + «ی»
-                if (m[0].endsWith("ی") && isKnown(m[0].slice(0, -1)) && !m[1]) return null;
                 const form = verbForm(m[3]);
                 if (!form) return null;
                 const fixed = (m[1] ?? "") + m[2] + ZWNJ + form;

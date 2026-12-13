@@ -104,6 +104,27 @@ const HEADS_RED = new Set(["درباره", "به‌وسیله", "به‌واسط
 const BE_HEADS = new Set(["گفته", "نوشته", "عقیده", "وسیله", "واسطه", "منزله", "مثابه", "اندازه", "نوبه", "بهانه"]);
 const PREP_HEADS = new Set(["دوره", "سده", "زمینه", "حوزه", "مرحله", "محدوده", "نسخه", "فاصله", "رتبه", "رده", "درجه", "عرصه", "اندیشه", "میانه", "مجله", "دهه", "اداره"]);
 const PREP_HEAD_RED = 0.7;
+/** Numbered things: before their own number they are in the ezafe («مادۀ ۲۲»، «شمارۀ ۹»; 1.23.0). */
+const NUMBERED = new Set([
+    "ماده", "تبصره", "شماره", "صفحه", "جلسه", "شعبه", "دهه", "سده", "مورخه", "نسخه", "رتبه", "رده", "آیه", "سوره", "مرحله", "پایه", "طبقه",
+    "گزینه", "مصوبه", "لایحه", "پرونده", "کلاسه", "قطعه", "فقره", "جزوه", "نمره", "ژانویه", "فوریه", "ژوئیه"
+]);
+/** «بخشنامه شماره ۳۷۷۴»، «تبصره یک ماده ۱۸۶»، «تبصره یک آن»: the numbered thing `w` at `index` before «شماره» or its number in words. */
+function numberedInWords(input: string, index: number, w: string): boolean {
+    const after = input.slice(index).match(new RegExp(`^[^\\p{L}]*${w} +([\\p{L}]+)(?: +([\\p{L}\u200c]+))?`, "u"));
+    if (!after) return false;
+    const byNumber = after[1] === "شماره" && new RegExp(`${w} +شماره *[0-9۰-۹]`).test(input.slice(index, index + w.length + 20));
+    const inWords = /^(?:یک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده)$/.test(after[1]) && !!after[2] && (numberedHead(after[2]) || after[2] === "آن");
+    if (!byNumber && !inWords) return false;
+    const prev = wordBefore(input, index);
+    return !(DETERMINERS.has(prev) || isNumberWord(prev) || informalLine(input, index));
+}
+function numberedHead(w: string): boolean {
+    // «بخشنامه»، «آیین‌نامه»، «قطعنامه»، «نامه»; «نظریه»، «اطلاعیه»، «بیانیه»، «اصلاحیه»، «ابلاغیه»
+    return NUMBERED.has(w) || /نامه$/.test(w) || /^(?:نظریه|اطلاعیه|بیانیه|اصلاحیه|ابلاغیه|اخطاریه|تأییدیه|اعلامیه)$/.test(w);
+}
+/** What a number counts after a numbered thing («جلسه ۲ ساعت طول کشید»): no ezafe. */
+const COUNTED = new Set("ساعت روز هفته ماه سال دقیقه ثانیه بار نفر تن عدد تا درصد هزار میلیون میلیارد تومان ریال دلار متر کیلومتر کیلو گرم واحد بخش فصل بند قسمت جلد نوع مورد برابر رأی عضو".split(" "));
 /** Is the ezafe on `word` (after `prev2 prev`, before `next`, model probability `p`) one to make without asking (red)? */
 function redEzafe(word: string, prev: string, prev2: string, next: string, p: number): boolean {
     // a verb may come next, written without «می» («پا به عرصه گذاریم»), or a pronoun that begins a new phrase
@@ -266,7 +287,7 @@ const EZAFE_PRONOUNS = ["من", "تو", "او", "ما", "شما", "ایشان", 
 /** Conjunctions and adverbs in «ه»: «بلکه ما»، «همیشه او» are not ezafes. */
 const NOT_EZAFE = new Set([
     "بلکه", "که", "چه", "آنچه", "بالاخره", "خلاصه", "آخه", "دیگه", "اگه", "هرچه", "چنانچه", "اگرچه", "گرچه", "همیشه", "البته", "تازه", "دوباره", "همواره",
-    "هماره", "یکباره", "وگرنه", "نه", "آهسته", "ناگه", "شبانه", "روزانه", "همانا", "زیراکه", "چنانکه", "آنکه", "اینکه"
+    "هماره", "یکباره", "وگرنه", "نه", "آهسته", "ناگه", "شبانه", "روزانه", "ماهانه", "ماهیانه", "سالانه", "سالیانه", "همانا", "زیراکه", "چنانکه", "آنکه", "اینکه"
 ]);
 
 /*
@@ -349,7 +370,8 @@ function pronounCertain(word: string, pron: string, next: string | undefined, pr
 
 export default createPatternRule<Options>((options) => {
     const hamza = options.style === "he-hamza";
-    const target = hamza ? "هٔ" : "ۀ";
+    /** The one form of the ezafe mark: «ۀ» (the owner's decision, 1.5.0), or «هٔ» with the "he-hamza" option. */
+    const T = (): string => (hamza ? "هٔ" : "ۀ");
     return {
         source: SOURCE,
         checks: [
@@ -369,8 +391,8 @@ export default createPatternRule<Options>((options) => {
                     const after = m.input.slice(m.index + m[0].length);
                     if (/^[ \u00a0]*[؟?]/.test(after) || /^[ \u00a0]+که(?![\p{L}\u200c])/u.test(after)) return null;
                     return {
-                        message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${target}» است، نه «ی» جدا`,
-                        replacement: m[1].slice(0, -1) + target
+                        message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${T()}» است، نه «ی» جدا`,
+                        replacement: m[1].slice(0, -1) + T()
                     };
                 }
             },
@@ -380,11 +402,11 @@ export default createPatternRule<Options>((options) => {
                 pattern: new RegExp(`${START}(به${ZWNJ}(?:${[...BE_HEADS].join("|")}))(?= +(${LETTER}+))`, "g"),
                 check: (m) => {
                     if (options.model === false || m[2] === "ی" || barePresent(m[2]) || EZAFE_PRONOUNS.includes(m[2]) || PRONOUNS.has(m[2]) || NEVER_EZAFE_BEFORE.has(m[2])) return null;
-                    const fixed = m[1].slice(0, -1) + target;
+                    const fixed = m[1].slice(0, -1) + T();
                     if (options.formal === false || informalLine(m.input, m.index)) {
                         return { message: `اگر «${m[1]}» در حالت اضافه است، «${fixed}» نوشته می‌شود`, replacement: fixed, fix: false };
                     }
-                    return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${target}» است: «${fixed} ${m[2]}»`, replacement: fixed };
+                    return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${T()}» است: «${fixed} ${m[2]}»`, replacement: fixed };
                 }
             },
             {
@@ -420,9 +442,9 @@ export default createPatternRule<Options>((options) => {
                     // what the model makes very unlikely: «با این همه وی…»، «پس از این حمله او…» (none right below 0.3)
                     const c = candidateAt(m.input, m.index);
                     if (c && c.p < PRONOUN_MIN_P && !(m[3] !== undefined && COPULAS.has(m[3]))) return null;
-                    const fixed = m[1].slice(0, -1) + target;
+                    const fixed = m[1].slice(0, -1) + T();
                     return {
-                        message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${target}» است: «${fixed} ${m[2]}»`,
+                        message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${T()}» است: «${fixed} ${m[2]}»`,
                         replacement: fixed,
                         end: m[1].length,
                         // a suggestion (yellow), not a red card: whether the word is in the ezafe is a reading; on cards
@@ -432,11 +454,50 @@ export default createPatternRule<Options>((options) => {
                 }
             },
             {
+                // a numbered thing before its number: «ماده ۲۲»، «شماره ۹»، «جلسه ۸۴۵»، «بخشنامه ۴۷/۲» → «مادۀ ۲۲» (1.23.0, the
+                // long-text test: 30 such in an official notice and a legal letter, no card; the model reads words only).
+                // The words: the ones Wikipedia and the blogs mark before a number («دهۀ ۸۰»، «شمارۀ ۵»، «صفحۀ ۱۲»، «مادۀ ۴»،
+                // «نسخۀ ۲»، «رتبۀ ۳»، «سدۀ ۵»، «مورخۀ …») and the same kind (documents in «ـنامه» and «ـیه», numbered units).
+                // Not after «این/هر/یک…» or a number, nor when the number counts what follows («این جلسه ۲ ساعت طول کشید»).
+                pattern: new RegExp(`${START}((?:${LETTER}+${ZWNJ}?)?${LETTER}+ه) +(?=\\(?[0-9۰-۹])`, "g"),
+                check: (m) => {
+                    const w = m[1];
+                    if (options.model === false || options.formal === false || !numberedHead(w) || !isKnown(w)) return null;
+                    const prev = wordBefore(m.input, m.index);
+                    // (but a number that is the number of another numbered thing: «تبصره یک ماده ۱۸۶»، «ماده ۱۸۶ و تبصره ۱ ماده ۱۸۶»; 1.24.0)
+                    const lead = m.input.slice(Math.max(0, m.index - 40), m.index).match(/([\p{L}\u200c]+) +(?:[\p{L}]+|[0-9۰-۹]+) +$/u)?.[1] ?? "";
+                    const numbersLead = numberedHead(lead) || numberedHead(lead.replace(/[ۀ]$/, "ه"));
+                    if ((DETERMINERS.has(prev) || isNumberWord(prev) || /[0-9۰-۹]\s*$/.test(m.input.slice(Math.max(0, m.index - 3), m.index))) && !(numbersLead && (isNumberWord(prev) || /[0-9۰-۹]\s*$/.test(m.input.slice(Math.max(0, m.index - 3), m.index))))) return null;
+                    const rest = m.input.slice(m.index + m[0].length);
+                    const num = rest.match(/^\(?[0-9۰-۹]+(?:[\/.٫\-][0-9۰-۹]+)*\)?/)?.[0] ?? "";
+                    const after = rest.slice(num.length).match(/^ +([\p{L}\u200c]+)/u)?.[1] ?? "";
+                    // the number counts the next word: «جلسه ۲ ساعت»، «دوره ۳ نفر»، «ماده ۵ تبصره دارد»
+                    if (after && (COUNTED.has(after) || COUNTERS.has(after) || numberedHead(after) || isNumberWord(after))) return null;
+                    if (informalLine(m.input, m.index)) return null;
+                    const fixed = w.slice(0, -1) + T();
+                    return { message: `«${w}» پیش از شماره‌اش در حالت اضافه است: «${fixed} ${num}»`, replacement: fixed, end: w.length, fix: false };
+                }
+            },
+            {
+                // a numbered thing before «شماره …» or before its number in words and what it belongs to: «بخشنامه شماره ۳۷۷۴»،
+                // «تبصره یک ماده ۱۸۶»، «تبصره یک آن» (1.24.0, the second long-text test)
+                pattern: new RegExp(`${START}((?:${LETTER}+${ZWNJ}?)?${LETTER}+ه) +(?=(${LETTER}+)(?: *[0-9۰-۹]| +(${LETTER}+)))`, "g"),
+                check: (m) => {
+                    const w = m[1];
+                    if (options.model === false || options.formal === false || !numberedHead(w) || !isKnown(w)) return null;
+                    if (!numberedInWords(m.input, m.index, w)) return null;
+                    const fixed = w.slice(0, -1) + T();
+                    return { message: `«${w}» پیش از شماره‌اش در حالت اضافه است: «${fixed} ${m[2]}»`, replacement: fixed, end: w.length, fix: false };
+                }
+            },
+            {
                 // the model: «خانه قبلی» → «خانۀ قبلی». Pronouns are handled above.
                 pattern: new RegExp(`${START}(${LETTER}{2,}ه)(?= +(${LETTER}+))`, "g"),
                 check: (m) => {
                     // «بهانه ء»: the ezafe typed as a separate hamza (the check below)
                     if (options.model === false || hasPronouncedHe(m[1]) || /^[ءٔ]/.test(m[2])) return null;
+                    // (the check above has it: «بخشنامه شماره ۳۷۷۴»)
+                    if (options.formal !== false && numberedHead(m[1]) && isKnown(m[1]) && numberedInWords(m.input, m.index, m[1])) return null;
                     // «اره» (آره)، «اینده» (آینده): the «آ» left out, typing-shortcuts' (1.6.0)
                     if (m[1] === "اره" || missingMadd(m[1])) return null;
                     // a verb, or a word that never comes before an ezafe's second part (1.5.2)
@@ -493,8 +554,8 @@ export default createPatternRule<Options>((options) => {
                             source: "دستور خط، ترکیب‌ها، ب-۱۱، ص ۶۶"
                         };
                     }
-                    const fixed = m[1].slice(0, -1) + target;
-                    if (red) return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${target}» است: «${fixed} ${m[2]}»`, replacement: fixed };
+                    const fixed = m[1].slice(0, -1) + T();
+                    if (red) return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${T()}» است: «${fixed} ${m[2]}»`, replacement: fixed };
                     const sure = c.p >= MODEL_FIX && isKnown(m[1]);
                     return {
                         message: `اگر «${m[1]}» در حالت اضافه است (احتمال ${toPersianDigits(Math.round(c.p * 100))}٪)، «${fixed}» نوشته می‌شود`,
@@ -508,15 +569,15 @@ export default createPatternRule<Options>((options) => {
                 pattern: new RegExp(`${START}(${LETTER}*ه)(?:[ \u00a0${ZWNJ}]*ء|${ZWNJ}\u0654)(?!${LETTER})`, "g"),
                 check: (m) => {
                     if (writtenMarkPronounced(m[1])) return null;
-                    return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${target}» است`, replacement: m[1].slice(0, -1) + target };
+                    return { message: `نشانۀ اضافه پس از «ه»ی غیرملفوظ «${T()}» است`, replacement: m[1].slice(0, -1) + T() };
                 }
             },
             {
                 // «همۀٔ»، «همهٔٔ»: the hamza twice, as OCR reads it in a scanned book (1.14.0)
                 pattern: new RegExp(`(?<!${LETTER})(${LETTER}*)(?:\u06C0|\u0647\u0654)\u0654+`, "g"),
                 check: (m) => ({
-                    message: `شکل یکدستِ نشانۀ اضافه «${target}» است؛ همزه دو بار آمده`,
-                    replacement: hasPronouncedHe(m[1] + "ه") ? "هٔ" : target,
+                    message: `شکل یکدستِ نشانۀ اضافه «${T()}» است؛ همزه دو بار آمده`,
+                    replacement: hasPronouncedHe(m[1] + "ه") ? "هٔ" : T(),
                     start: m[1].length
                 })
             },
@@ -527,16 +588,17 @@ export default createPatternRule<Options>((options) => {
                 check: (m) => {
                     const base = m[1].endsWith("ه") ? m[1] : m[1] + "ه";
                     if (!isKnown(base) || hasPronouncedHe(base) || writtenMarkPronounced(base)) return null;
-                    return { message: `شکل یکدستِ نشانۀ اضافه «${target}» است: «${base.slice(0, -1) + target}»`, replacement: base.slice(0, -1) + target + " " };
+                    return { message: `شکل یکدستِ نشانۀ اضافه «${T()}» است: «${base.slice(0, -1) + T()}»`, replacement: base.slice(0, -1) + T() + " " };
                 }
             },
             {
                 // «خانهٔ» → «خانۀ» (the other way with "he-hamza"); not after a pronounced «ه» («فرماندهٔ»): that is the final-he rule's
                 // (from the first letter of the run only, not from each: the same matches, 1.6.18)
-                pattern: new RegExp(`(?<!${LETTER})(${LETTER}*)${hamza ? "ۀ" : "هٔ"}(?!\u0654)`, "g"),
+                pattern: new RegExp(`(?<!${LETTER})(${LETTER}*)(?:ۀ|هٔ)(?!\u0654)`, "g"),
                 check: (m) => {
+                    if (m[0].endsWith(T())) return null;
                     if (hasPronouncedHe(m[1] + "ه")) return null;
-                    return { message: `شکل یکدستِ نشانۀ اضافه «${target}» است`, replacement: target, start: m[1].length };
+                    return { message: `شکل یکدستِ نشانۀ اضافه «${T()}» است`, replacement: T(), start: m[1].length };
                 }
             }
         ]

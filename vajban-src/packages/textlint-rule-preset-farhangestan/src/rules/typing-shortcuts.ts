@@ -116,6 +116,8 @@ export default createPatternRule(() => ({
                 if (m.index > 0 && m.input[m.index - 1] !== " ") return null;
                 if (!next || next.length < 2 || LETTER_CONTEXT.has(prev) || /[اوهیۀءأ]$/.test(prev)) return null;
                 if (prev && !/[\p{L}]$/u.test(prev)) return null;
+                // «JDK ی جاوا»: the ezafe after a word in Latin letters (1.24.0)
+                if (/[A-Za-z0-9]$/.test(prev) || /[A-Za-z0-9] +$/.test(m.input.slice(Math.max(0, m.index - 3), m.index))) return null;
                 const spoken = spokenHere(m.input, m.index);
                 const [first, second] = spoken ? ["یه", "یک"] : ["یک", "یه"];
                 return { message: `«ی» به جای «${first}» (یا «${second}»)`, replacement: first, alternatives: [second], fix: false };
