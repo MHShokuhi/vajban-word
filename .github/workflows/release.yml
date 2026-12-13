@@ -42,13 +42,15 @@ jobs:
           # refuse a downgrade: VERSION must exceed the latest published release
           $latestTag = gh api "repos/{owner}/{repo}/releases/latest" --jq .tag_name 2>$null
           if ($LASTEXITCODE -eq 0 -and $latestTag) {
-            $latestRaw = ($latestTag.Trim().TrimStart('v') -split '[-+]')[0]
+            $latestTag = $latestTag.Trim()
+            # old releases are tagged like "vajban-word 1.1.2": take the version out of the label
+            $found = [regex]::Match($latestTag, '\d+\.\d+(?:\.\d+){0,2}')
             [version]$latestVer = $null
-            if ([version]::TryParse($latestRaw, [ref]$latestVer)) {
+            if ($found.Success -and [version]::TryParse($found.Value, [ref]$latestVer)) {
               $thisVer = [version]$env:TAG.TrimStart('v')
-              if ($thisVer -le $latestVer) { throw "VERSION $thisVer is not newer than the latest release $latestTag: bump vajban-word/VERSION first" }
+              if ($thisVer -le $latestVer) { throw "VERSION $thisVer is not newer than the latest release ${latestTag}: bump vajban-word/VERSION first" }
             }
-            else { Write-Warning "latest release tag '$latestTag' is not a version; skipping the downgrade check" }
+            else { Write-Warning "latest release tag '$latestTag' has no version; skipping the downgrade check" }
           }
           $LASTEXITCODE = 0
           Write-Host "will create $env:TAG"
