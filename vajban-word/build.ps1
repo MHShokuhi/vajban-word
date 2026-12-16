@@ -46,8 +46,8 @@ $utf8 = New-Object Text.UTF8Encoding($false)
 
 # The WebView2 SDK version has a single source: the csproj (Dependabot bumps it
 # there), so this script can never download an SDK that differs from the
-# analysis project. The SHA-256 pins the exact nupkg; a version bump fails the
-# build until the new hash is checked and updated here.
+# analysis project. There is no version-specific hash to maintain: the files
+# copied out of the SDK must carry a valid Microsoft signature instead.
 $csproj = Join-Path $here 'Vajban.WordAddin.csproj'
 $webView2Version = $null
 if (Test-Path $csproj) {
@@ -55,7 +55,6 @@ if (Test-Path $csproj) {
     if ($csprojMatch.Success) { $webView2Version = $csprojMatch.Groups[1].Value }
 }
 if (-not $webView2Version) { throw "could not read the Microsoft.Web.WebView2 version from $csproj" }
-$webView2Sha256 = '1C0DACAC84B70109B3FD42F90C53A0BA942ABC3A87590D7A4E0CCD86E4A06CF4'
 
 # The add-in's own version (separate from the upstream vajban engine version):
 # edit vajban-word\VERSION, then trigger the "Release" workflow on GitHub.
@@ -295,6 +294,18 @@ $pagesDir = Join-Path $here 'pages'
 if (Test-Path $pagesDir) { Copy-Item (Join-Path $pagesDir '*') $uiDir -Force }
 
 # ---- WebView2 SDK ----------------------------------------------------------
+# nuget.org is trusted for the download, but a bad mirror or a tampered cache
+# could still serve something else: every file copied out of the SDK must be
+# validly signed by Microsoft. Unlike a hash pin this needs no update when
+# Dependabot bumps the version.
+function Copy-SignedFile([string]$source, [string]$destination) {
+    $sig = Get-AuthenticodeSignature $source
+    if ($sig.Status -ne 'Valid' -or -not $sig.SignerCertificate -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') {
+        throw "WebView2 SDK file is not validly signed by Microsoft: $source ($($sig.Status)) (bad download?)"
+    }
+    Copy-Item $source $destination -Force
+}
+
 $wv2Core = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
 $x86Loader = Join-Path $libDir 'WebView2Loader.x86.dll'
 $wv2Marker = Join-Path $libDir 'webview2.version'
@@ -304,21 +315,16 @@ if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader) -or $wv2Installed 
     $nupkg = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.nupkg"
     $zip = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.zip"
     Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webView2Version/microsoft.web.webview2.$webView2Version.nupkg" -OutFile $nupkg
-    $actualSha256 = (Get-FileHash $nupkg -Algorithm SHA256).Hash
-    if ($actualSha256 -ne $webView2Sha256) {
-        Remove-Item $nupkg -Force -ErrorAction SilentlyContinue
-        throw "WebView2 SDK $webView2Version checksum mismatch: expected $webView2Sha256, got $actualSha256 (bad download, or the version was bumped without updating the pin in build.ps1)"
-    }
     Copy-Item $nupkg $zip -Force
     $sdk = Join-Path $env:TEMP "webview2sdk-$webView2Version"
     if (Test-Path $sdk) { Remove-Item $sdk -Recurse -Force }
     Expand-Archive $zip -DestinationPath $sdk
-    Copy-Item (Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.Core.dll') $libDir -Force
-    Copy-Item (Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $libDir -Force
-    Copy-Item (Join-Path $sdk 'runtimes\win-x64\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.dll') -Force
-    Copy-Item (Join-Path $sdk 'runtimes\win-x86\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.x86.dll') -Force
+    Copy-SignedFile (Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.Core.dll') $libDir
+    Copy-SignedFile (Join-Path $sdk 'lib\net462\Microsoft.Web.WebView2.WinForms.dll') $libDir
+    Copy-SignedFile (Join-Path $sdk 'runtimes\win-x64\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.dll')
+    Copy-SignedFile (Join-Path $sdk 'runtimes\win-x86\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.x86.dll')
     $arm64Loader = Join-Path $sdk 'runtimes\win-arm64\native\WebView2Loader.dll'
-    if (Test-Path $arm64Loader) { Copy-Item $arm64Loader (Join-Path $libDir 'WebView2Loader.arm64.dll') -Force }
+    if (Test-Path $arm64Loader) { Copy-SignedFile $arm64Loader (Join-Path $libDir 'WebView2Loader.arm64.dll') }
     else { Write-Warning 'this WebView2 SDK has no win-arm64 loader; install.ps1 will refuse to install on ARM64 Word (the package would have no WebView2Loader.arm64.dll)' }
     Set-Content $wv2Marker $webView2Version -Encoding ascii
 }

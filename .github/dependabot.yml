@@ -12,7 +12,7 @@ updates:
         patterns: ["*"]
 
   # NuGet for the CodeQL analysis project (vajban-word\Vajban.WordAddin.csproj).
-  # Its WebView2 version must also be bumped in vajban-word\build.ps1 by hand.
+  # build.ps1 reads the WebView2 version from there, so a bump needs no other change.
   - package-ecosystem: "nuget"
     directory: "/vajban-word"
     schedule:
