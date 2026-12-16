@@ -110,6 +110,11 @@ requests*). CodeQL's *default setup* must stay disabled (Settings → Code secur
 uses advanced setup, and having both turned on breaks the CodeQL workflow. This
 was disabled manually in the repository settings.
 
+When the CodeQL languages or analysis category change, delete the old
+configuration on `main` (Security and quality → Code scanning → an alert →
+`main` under "Affected branches" → trash icon → *Save changes*), otherwise every
+pull request shows a neutral CodeQL check: "1 configuration not found".
+
 ## Development
 
 ```powershell
