@@ -38,6 +38,7 @@ namespace Vajban.WordAddin
         bool _webFailed;              // the WebView2 is unusable: the fallback label is shown
         bool _inLocalNavigation;      // a local navigation is loading: _ready is suspended
         bool _readyBeforeNavigation;  // and this is what it was, to restore on cancel
+        string _statusAfterReload;    // shown in the pane once the reloaded bridge is ready
 
         public TaskPaneControl()
         {
@@ -155,11 +156,16 @@ namespace Vajban.WordAddin
             // bridge posts "ready" again instead of posting into the void
             if (WebOrigin.IsLocal(e.Uri))
             {
+                // a second navigation while one is still loading abandons the
+                // first target: its queued messages will never be read. The very
+                // first navigation must keep the queue: a pull sent right after
+                // the pane was created is queued for THIS page and must be
+                // delivered when the bridge announces "ready".
+                bool replacesLoadingPage = _inLocalNavigation;
                 if (!_inLocalNavigation) { _readyBeforeNavigation = _ready; _inLocalNavigation = true; }
                 _ready = false;
-                if (_queue.Count > 0)
+                if (replacesLoadingPage && _queue.Count > 0)
                 {
-                    // queued for the page that is being replaced: it will never read them
                     Log.Info("webview: dropped " + _queue.Count + " queued message(s) on navigation");
                     _queue.Clear();
                 }
@@ -230,8 +236,17 @@ namespace Vajban.WordAddin
                 ShowFallback("نمایش صفحه از کار افتاد. پنل را ببندید و دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.");
                 return;
             }
+            if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
+            {
+                // busy, not dead: a huge document can block the renderer for
+                // minutes and it may recover on its own. Reloading here would
+                // silently throw away the pulled text, so wait instead.
+                Log.Info("webview: renderer unresponsive, waiting for it to recover");
+                return;
+            }
             // a renderer crash can be recovered: reload and let the bridge say "ready"
             _ready = false;
+            _statusAfterReload = "پنل از کار افتاد و دوباره بارگذاری شد؛ اگر کادر خالی است، متن را دوباره از ورد بگیرید.";
             try
             {
                 CoreWebView2 core = _web.CoreWebView2;
@@ -285,6 +300,11 @@ namespace Vajban.WordAddin
                         _ready = true;
                         Flush();
                         SendState();
+                        if (_statusAfterReload != null)
+                        {
+                            SendStatus(_statusAfterReload, "warn");
+                            _statusAfterReload = null;
+                        }
                         break;
                     case "get-text":
                         if (c != null) c.GetText(Json.Str(msg, "mode"));
