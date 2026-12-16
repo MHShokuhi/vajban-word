@@ -31,8 +31,9 @@ namespace Vajban.WordAddin
         readonly Dictionary<int, CustomTaskPane> _panes = new Dictionary<int, CustomTaskPane>();
         readonly Dictionary<int, TaskPaneControl> _controls = new Dictionary<int, TaskPaneControl>();
         readonly Dictionary<string, Snapshot> _snapshots = new Dictionary<string, Snapshot>();
+        readonly List<string> _snapshotOrder = new List<string>();
+        readonly HashSet<TaskPaneControl> _checkingRelease = new HashSet<TaskPaneControl>();
         readonly object _gate = new object();
-        int _checkingRelease;
 
         public static string PluginVersion
         {
@@ -68,6 +69,12 @@ namespace Vajban.WordAddin
                 }
                 _panes.Clear();
                 _controls.Clear();
+                lock (_gate)
+                {
+                    _snapshots.Clear();
+                    _snapshotOrder.Clear();
+                    _checkingRelease.Clear();
+                }
             }
             catch { }
             Log.Info("disconnected: " + removeMode);
@@ -156,7 +163,7 @@ namespace Vajban.WordAddin
 
         public void SetTracked(bool tracked)
         {
-            if (Settings == null) return;
+            if (!EnsureEnabled()) return;
             Settings.TrackedChanges = tracked;
             Settings.Save();
             foreach (TaskPaneControl c in ControlsCopy()) c.SendState();
@@ -169,24 +176,44 @@ namespace Vajban.WordAddin
             if (Settings == null || !Settings.Enabled) return;
             try
             {
-                if (App == null || App.ActiveWindow == null) { Info("اول یک سند ورد باز کنید."); return; }
-                int hwnd = App.ActiveWindow.Hwnd;
+                if (App == null) { Info("اول یک سند ورد باز کنید."); return; }
+                Word.Window window = App.ActiveWindow;
+                if (window == null) { Info("اول یک سند ورد باز کنید."); return; }
+                int hwnd = window.Hwnd;
+                // a closed Word window can leave its hwnd entries behind (the pane
+                // dispose only runs when WindowHwnd was set); drop them so a
+                // reused hwnd cannot find a dead pane
+                PruneClosedWindows();
                 CustomTaskPane pane;
                 lock (_gate) _panes.TryGetValue(hwnd, out pane);
+                if (pane != null)
+                {
+                    // hwnd may have been reused by a new window: poke the stored
+                    // pane once and drop it when it no longer answers
+                    try { pane.Visible = true; }
+                    catch
+                    {
+                        lock (_gate) { _panes.Remove(hwnd); _controls.Remove(hwnd); }
+                        pane = null;
+                    }
+                }
                 if (pane == null)
                 {
                     if (CtpFactory == null) { Info("ساخت پنل در این نسخهٔ ورد ممکن نشد."); return; }
-                    pane = CtpFactory.CreateCTP("Vajban.TaskPaneControl", "واج‌بان", App.ActiveWindow);
+                    pane = CtpFactory.CreateCTP("Vajban.TaskPaneControl", "واج‌بان", window);
                     pane.DockPosition = MsoCTPDockPosition.msoCTPDockPositionRight;
                     try { pane.Width = Settings.PaneWidth; } catch { }
                     lock (_gate) _panes[hwnd] = pane;
-
+                }
+                // ContentControl can be unavailable right after CreateCTP: retry
+                // the lookup on every show instead of caching the failure forever
+                if (ControlFor(hwnd) == null)
+                {
                     TaskPaneControl control = null;
                     try { control = pane.ContentControl as TaskPaneControl; } catch { }
                     if (control == null)
                     {
-                        // ContentControl can be unavailable right after CreateCTP; only
-                        // take the last-created control if it belongs to this window.
+                        // only take the last-created control if it belongs to this window.
                         TaskPaneControl last = TaskPaneControl.Current;
                         if (last != null && (last.WindowHwnd == 0 || last.WindowHwnd == hwnd)) control = last;
                     }
@@ -195,10 +222,7 @@ namespace Vajban.WordAddin
                         control.WindowHwnd = hwnd;
                         lock (_gate) _controls[hwnd] = control;
                     }
-                    else
-                    {
-                        Log.Info("pane control not found for hwnd " + hwnd);
-                    }
+                    else Log.Info("pane control not found for hwnd " + hwnd + " (will retry)");
                 }
                 pane.Visible = true;
                 TaskPaneControl c = ControlFor(hwnd);
@@ -257,6 +281,28 @@ namespace Vajban.WordAddin
             }
         }
 
+        // window-close cleanup: there is no WindowBeforeClose event in the Word
+        // PIAs used here, so stale hwnd entries are pruned on the next use
+        void PruneClosedWindows()
+        {
+            try
+            {
+                var open = new HashSet<int>();
+                foreach (Word.Window w in App.Windows)
+                {
+                    try { open.Add(w.Hwnd); } catch { }
+                }
+                lock (_gate)
+                {
+                    foreach (int h in new List<int>(_panes.Keys))
+                    {
+                        if (!open.Contains(h)) { _panes.Remove(h); _controls.Remove(h); }
+                    }
+                }
+            }
+            catch (Exception ex) { Log.Info("window prune failed: " + ex.Message); }
+        }
+
         internal TaskPaneControl ActiveControl()
         {
             try
@@ -286,25 +332,49 @@ namespace Vajban.WordAddin
             TaskPaneControl origin = ActiveControl();
             if (origin == null) { Info("پنل واج‌بان آماده نیست؛ دوباره تلاش کنید."); return; }
 
-            string error;
-            Snapshot snap = mode == "document"
-                ? WordDocument.ReadDocument(App, out error)
-                : WordDocument.ReadSelection(App, out error);
+            string error = null;
+            Snapshot snap = null;
+            try
+            {
+                snap = mode == "document"
+                    ? WordDocument.ReadDocument(App, out error)
+                    : WordDocument.ReadSelection(App, out error);
+            }
+            catch (Exception ex)
+            {
+                Log.Info("read text failed: " + ex);
+                Info("خواندن متن از ورد ممکن نشد: " + ex.Message);
+                return;
+            }
             if (snap == null) { Info(error); return; }
             Remember(snap);
-            origin.SendWordText(snap);
+            // before word-text: the pane may still ask to discard unsaved edits,
+            // and a "pull cancelled" status must win over this warning
             if (snap.HasExcludedStories)
                 origin.SendStatus("توجه: سرصفحه، پاصفحه یا پانوشتِ سند در متن خوانده‌شده نیست و بررسی نمی‌شود.", "warn");
+            origin.SendWordText(snap);
         }
 
         public void ApplyText(TaskPaneControl origin, string id, string mode, string text)
         {
+            if (origin == null) origin = ActiveControl();
+            // every apply-text request gets exactly one terminal "applied"
+            // reply, even when the add-in cannot apply: the pane waits for it
+            if (Settings == null)
+            {
+                SendApplied(origin, false, "افزونه هنوز آماده نشده است؛ دوباره تلاش کنید.");
+                return;
+            }
+            if (!Settings.Enabled)
+            {
+                SendApplied(origin, false, "افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
+                return;
+            }
             Snapshot snap = null;
             lock (_gate)
             {
                 if (id != null) _snapshots.TryGetValue(id, out snap);
             }
-            if (origin == null) origin = ActiveControl();
 
             if (snap == null)
             {
@@ -316,13 +386,21 @@ namespace Vajban.WordAddin
                 SendApplied(origin, false, "نوع متن تغییر کرده است؛ دوباره از ورد بگیرید.");
                 return;
             }
-            ApplyOutcome outcome = WordDocument.Apply(App, snap, text ?? "", Settings.TrackedChanges);
-            // keep the snapshot on failure: the user can fix the problem and retry
-            if (outcome.Ok && id != null)
+            ApplyOutcome outcome = null;
+            try
             {
-                lock (_gate) _snapshots.Remove(id);
+                outcome = WordDocument.Apply(App, snap, text ?? "", Settings.TrackedChanges);
             }
-            SendApplied(origin, outcome.Ok, outcome.Message);
+            catch (Exception ex)
+            {
+                Log.Info("apply text failed: " + ex);
+                SendApplied(origin, false, "اعمال در ورد به خطا خورد: " + ex.Message);
+                return;
+            }
+            // keep the snapshot on failure and on a no-op: the user can fix the
+            // problem (or keep editing) and retry with the same pull
+            if (outcome.Ok && outcome.Changed && id != null) ForgetSnapshot(id);
+            SendApplied(origin, outcome.Ok, outcome.Message, outcome.Ok && !outcome.Changed);
         }
 
         public void RequestApplyFromPane()
@@ -336,7 +414,12 @@ namespace Vajban.WordAddin
 
         void SendApplied(TaskPaneControl origin, bool ok, string message)
         {
-            if (origin != null) origin.SendApplied(ok, message);
+            SendApplied(origin, ok, message, false);
+        }
+
+        void SendApplied(TaskPaneControl origin, bool ok, string message, bool noop)
+        {
+            if (origin != null) origin.SendApplied(ok, message, noop);
             else Info(message);
         }
 
@@ -344,15 +427,34 @@ namespace Vajban.WordAddin
         {
             lock (_gate)
             {
+                if (!_snapshots.ContainsKey(snap.Id)) _snapshotOrder.Add(snap.Id);
                 _snapshots[snap.Id] = snap;
-                while (_snapshots.Count > 8)
+                // evict the oldest snapshot, not whatever key the dictionary happens to enumerate first
+                while (_snapshotOrder.Count > 8)
                 {
-                    string oldest = null;
-                    foreach (string key in _snapshots.Keys) { oldest = key; break; }
-                    if (oldest == null) break;
+                    string oldest = _snapshotOrder[0];
+                    _snapshotOrder.RemoveAt(0);
                     _snapshots.Remove(oldest);
                 }
             }
+        }
+
+        void ForgetSnapshot(string id)
+        {
+            lock (_gate)
+            {
+                _snapshots.Remove(id);
+                _snapshotOrder.Remove(id);
+            }
+        }
+
+        // the pane refused a pulled text (unsaved pane edits): drop the snapshot
+        // GetText stored for it, so a cancelled pull cannot evict a live one
+        internal void WordTextCancelled(string id)
+        {
+            if (id == null) return;
+            ForgetSnapshot(id);
+            Log.Info("pull cancelled in the pane: snapshot forgotten");
         }
 
         // ---- release check -----------------------------------------------------
@@ -362,10 +464,19 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             ShowPane();
             if (origin == null) origin = ActiveControl();
-            if (System.Threading.Interlocked.Exchange(ref _checkingRelease, 1) == 1)
+            // the "checking" state is per pane: a check in one window must not
+            // leave another pane waiting for a result that will never arrive
+            if (origin != null)
             {
-                if (origin != null) origin.SendReleaseStatus("", "بررسی نسخهٔ تازه در جریان است…");
-                return;
+                lock (_gate)
+                {
+                    if (_checkingRelease.Contains(origin))
+                    {
+                        origin.SendReleaseStatus("", "بررسی نسخهٔ تازه در جریان است…");
+                        return;
+                    }
+                    _checkingRelease.Add(origin);
+                }
             }
             TaskPaneControl target = origin;
             Action<string, string> report = (kind, message) =>
@@ -374,42 +485,55 @@ namespace Vajban.WordAddin
                 else Log.Info("release check: " + kind + " " + message);
             };
             report("", "در حال بررسی نسخهٔ تازه…");
-            System.Threading.Tasks.Task.Run(() =>
+            try
             {
-                try
+                System.Threading.Tasks.Task.Run(() =>
                 {
-                    ReleaseInfo release = ReleaseChecker.Latest();
-                    if (release == null)
+                    try
                     {
-                        report("ok", "هنوز نسخه‌ای در GitHub منتشر نشده است.");
+                        ReleaseInfo release = ReleaseChecker.Latest();
+                        if (release == null)
+                        {
+                            report("ok", "هنوز نسخه‌ای در GitHub منتشر نشده است.");
+                        }
+                        else if (ReleaseChecker.IsNewer(release.Version, PluginVersion))
+                        {
+                            if (target != null) target.SendRelease(release);
+                            else report("ok", "نسخهٔ " + release.Version + " موجود است: " + release.Url);
+                        }
+                        else
+                        {
+                            report("ok", "واج‌بان به‌روز است (نسخهٔ " + PluginVersion + ").");
+                        }
                     }
-                    else if (ReleaseChecker.IsNewer(release.Version, PluginVersion))
+                    catch (WebException wex)
                     {
-                        if (target != null) target.SendRelease(release);
-                        else report("ok", "نسخهٔ " + release.Version + " موجود است: " + release.Url);
+                        var resp = wex.Response as HttpWebResponse;
+                        int code = resp != null ? (int)resp.StatusCode : 0;
+                        report("err", code == 403
+                            ? "GitHub موقتاً درخواست را رد کرد (محدودیت نرخ). کمی بعد دوباره تلاش کنید."
+                            : "اتصال به GitHub برای بررسی نسخهٔ تازه ممکن نشد. اتصال شبکه را بررسی کنید.");
                     }
-                    else
+                    catch (Exception ex)
                     {
-                        report("ok", "واج‌بان به‌روز است (نسخهٔ " + PluginVersion + ").");
+                        report("err", "بررسی نسخهٔ تازه ممکن نشد: " + ex.Message);
                     }
-                }
-                catch (WebException wex)
-                {
-                    var resp = wex.Response as HttpWebResponse;
-                    int code = resp != null ? (int)resp.StatusCode : 0;
-                    report("err", code == 403
-                        ? "GitHub موقتاً درخواست را رد کرد (محدودیت نرخ). کمی بعد دوباره تلاش کنید."
-                        : "اتصال به GitHub برای بررسی نسخهٔ تازه ممکن نشد. اتصال شبکه را بررسی کنید.");
-                }
-                catch (Exception ex)
-                {
-                    report("err", "بررسی نسخهٔ تازه ممکن نشد: " + ex.Message);
-                }
-                finally
-                {
-                    System.Threading.Interlocked.Exchange(ref _checkingRelease, 0);
-                }
-            });
+                    finally
+                    {
+                        if (target != null)
+                        {
+                            lock (_gate) _checkingRelease.Remove(target);
+                        }
+                    }
+                });
+            }
+            catch (Exception ex)
+            {
+                // the background check never started: clear the per-pane marker
+                // so a later check is not answered with "still checking"
+                if (target != null) lock (_gate) _checkingRelease.Remove(target);
+                report("err", "بررسی نسخهٔ تازه ممکن نشد: " + ex.Message);
+            }
         }
 
         public void OpenUrl(string url)

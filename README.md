@@ -10,8 +10,12 @@ project's fixes; `vajban-word/` is the Word add-in around it, by
 
 ## Install
 
-Requirements: Word 2016/2019/2021/365 on Windows, .NET Framework 4.8, WebView2
-runtime (present with current Office/Edge).
+Requirements: Word on Windows (32-bit, 64-bit or ARM64) - Microsoft 365 and
+Office LTSC 2024 are the supported targets; Office 2021 works until its support
+ends in October 2026. Word 2016/2019 still run the add-in but are past Microsoft
+support (ended October 2025) and get no fixes, and Windows 10 is past support
+too (October 2025). Needs .NET Framework 4.8 and the WebView2 runtime (present
+with current Office/Edge).
 
 Download the installable package from the
 [latest release](https://github.com/MHShokuhi/vajban-word/releases/latest)
@@ -42,9 +46,10 @@ From a repository checkout there is no ready-made package in the tree: run
   text boxes are not supported; if a header or footer has text, the pane warns
   that it is not included. Table cell text is included and cell breaks stay in
   place on apply).
-- Fix the text in the pane (per-suggestion accept, «درست‌کن», all web features),
-  then **اعمال در ورد** or «به ورد بده» in the pane. Write-back is diff-based:
-  only changed words are replaced, formatting outside them is untouched.
+- Fix the text in the pane (per-suggestion accept, «درست‌کن», the other editor
+  tools), then **اعمال در ورد** or «به ورد بده» in the pane. Write-back is
+  diff-based: only changed words are replaced, formatting outside them is
+  untouched.
 - **Alt+↓ / Alt+↑** - next/previous issue (pane focused), or the floating
   «قبلی/بعدی» pill.
 - **⚙** - tracked-changes mode, version, and a check for a newer GitHub release.
@@ -87,8 +92,8 @@ overwriting unseen edits.
   release.
 - Locally, the same sync is `.\scripts\sync-upstream.ps1` (then
   `.\vajban-word\build.ps1 -Test`).
-- **Releases are manual**: the add-in has its own version in `vajban-word/VERSION`
-  (starting at 1.0.0, separate from the upstream engine version). Bump it, push,
+- **Releases are manual**: the add-in has its own version in `vajban-word/VERSION`,
+  separate from the upstream engine version. Bump it, push,
   then run the [Release workflow](.github/workflows/release.yml) from the Actions
   tab: it builds, tests, packages and publishes `v<version>` with the
   installable zip attached.
@@ -112,18 +117,19 @@ was disabled manually in the repository settings.
 .\vajban-word\install.ps1        # register for the current user
 ```
 
-Building needs Node.js/npm (the web UI), the .NET Framework compiler that ships
+Building needs Node.js/npm (the web UI; CI pins Node 26), the .NET Framework compiler that ships
 with Windows, and the Office PIAs - from the GAC when Office is installed, or
 from NuGet via `.\scripts\get-pias.ps1` (CI does this); the small Extensibility PIA is vendored in `vajban-word\pia`. The WebView2 SDK is
 downloaded once into `vajban-word\lib`.
 
 Tests:
 
-- `build.ps1 -Test` - diff engine, the Word bridge protocol, the release version comparison and the WebView origin rules.
+- `build.ps1 -Test` - diff engine, the Word bridge protocol, the pane↔bridge protocol contract, the release version comparison and the WebView origin rules.
 - `npm test -w packages/web` in `vajban-src` - the upstream page suite.
-- `vajban-word\tests\WordRoundTripTest.cs` - live Word round trip (needs Word).
-- `VAJBAN_SMOKE=1` Word run - end-to-end pane + bridge smoke test, logged to
-  `%APPDATA%\vajban\vajban.log`.
+- `build.ps1 -WordTest` (or `vajban-word\tests\WordRoundTripTest.cs`) - live Word round trip (needs Word; skipped with a message otherwise).
+- `VAJBAN_SMOKE=1` Word run - end-to-end self test: it opens a new temporary
+  document (never the active one), round-trips text through the pane, asserts the
+  result and times out on failure; logged to `%APPDATA%\vajban\vajban.log`.
 
 Details for the add-in itself: [`vajban-word/README.md`](vajban-word/README.md).
 

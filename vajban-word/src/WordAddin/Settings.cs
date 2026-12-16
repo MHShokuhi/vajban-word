@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 
@@ -45,22 +46,42 @@ namespace Vajban.WordAddin
 
         public void Save()
         {
+            string tmp = null;
             try
             {
                 var lines = new List<string>();
                 lines.Add("enabled=" + (Enabled ? "1" : "0"));
                 lines.Add("trackedChanges=" + (TrackedChanges ? "1" : "0"));
                 lines.Add("paneWidth=" + PaneWidth.ToString(CultureInfo.InvariantCulture));
-                // write-then-replace: a crash mid-write must not corrupt the file
+                // write-then-replace: a crash mid-write must not corrupt the file.
+                // Every Word instance saves here, so the temp name carries this
+                // process id and a lost race on the replace is retried.
                 string file = Paths.SettingsFile;
-                string tmp = file + ".tmp";
+                tmp = file + "." + Process.GetCurrentProcess().Id + ".tmp";
                 File.WriteAllLines(tmp, lines.ToArray());
-                if (File.Exists(file)) File.Replace(tmp, file, null);
-                else File.Move(tmp, file);
+                for (int attempt = 0; ; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(file)) File.Replace(tmp, file, null);
+                        else File.Move(tmp, file);
+                        return;
+                    }
+                    catch (IOException)
+                    {
+                        if (attempt >= 4) throw;
+                        System.Threading.Thread.Sleep(50 * (attempt + 1));
+                    }
+                }
             }
             catch (Exception ex)
             {
                 Log.Info("settings save failed: " + ex.Message);
+            }
+            finally
+            {
+                // a failed save must not leave .tmp files behind (the name carries the pid)
+                try { if (tmp != null && File.Exists(tmp)) File.Delete(tmp); } catch { }
             }
         }
     }

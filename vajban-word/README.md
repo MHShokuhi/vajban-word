@@ -4,18 +4,23 @@ Offline Word add-in that embeds the real vajban web app (Persian proofreading
 engine + UI) in a Word task pane, plus a thin bridge that moves text between
 the document and the pane.
 
-Works inside Word 2021 (and 2016/2019/365) on Windows, fully offline after
-installation. The Kahroba font falls back to the bundled Vazirmatn (the
-licensed font is not in the upstream repository).
+Works inside Microsoft Word on Windows (Microsoft 365 and Office LTSC 2024 are
+the supported targets), fully offline after installation. The Kahroba font
+falls back to the bundled Vazirmatn (the licensed font is not in the upstream
+repository).
 
 ## Requirements
 
-- Microsoft Word on Windows (32- or 64-bit)
+- Microsoft Word on Windows (32-bit, 64-bit or ARM64)
 - .NET Framework 4.8 (ships with Windows 10/11 and Office)
 - WebView2 runtime (present with current Office/Edge; otherwise install the
   Evergreen runtime from Microsoft)
 - For building: the vajban source snapshot (`..\vajban-src`), Node.js/npm,
   and the .NET Framework compiler that ships with Windows
+
+Microsoft 365 and Office LTSC 2024 are the supported targets; Office 2021
+support ends in October 2026. Word 2016/2019 and Windows 10 are already past
+support (October 2025): the add-in still runs there but gets no fixes.
 
 ## Build and install
 
@@ -46,8 +51,8 @@ manual Release workflow attaches it to the GitHub release.
 
 `pages\` holds the Word-specific privacy and terms pages copied over the
 upstream Google Docs ones. WebView2 messages are accepted only from
-`https://vajban.local`, and navigation away from it is blocked (external web
-links open in the default browser).
+`https://vajban.local`, every other network request is blocked, and navigation
+away from it is blocked (external web links open in the default browser).
 
 ## Using the add-in
 
@@ -59,8 +64,8 @@ links open in the default browser).
   (the pane warns when a header/footer has text); table cell text is included
   and cell breaks stay in place on apply. Pulling again while the pane has
   unsaved edits asks for confirmation first.
-- Fix the text in the pane (per-suggestion accept, «درست‌کن», everything the web
-  version does), then **اعمال در ورد** (or «به ورد بده» in the pane).
+- Fix the text in the pane (per-suggestion accept, «درست‌کن», the other editor
+  tools), then **اعمال در ورد** (or «به ورد بده» in the pane).
 - Write-back is diff-based: only changed words are replaced, so formatting,
   headings, tables and styles elsewhere in the document are untouched.
 - **⚙ in the pane**: tracked-changes mode (Word revisions), version, and a
@@ -119,10 +124,11 @@ vajban-word/
 ## Tests
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test   # diff, bridge, release version and WebView origin tests
+powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test   # diff, bridge, protocol contract, release version and WebView origin tests
 ```
 
-Word round-trip (needs Word installed):
+Word round-trip (needs Word installed) - easiest via `.\build.ps1 -WordTest`, which
+compiles and runs it and skips with a message when Word is unavailable; by hand:
 
 ```powershell
 # from the repo root, with the built add-in in vajban-word\dist
@@ -134,8 +140,9 @@ Word round-trip (needs Word installed):
 vajban-word\dist\WordRoundTripTest.exe
 ```
 
-End-to-end smoke test inside Word (opens the pane and runs a
-Word → pane → Word round trip, logging to `%APPDATA%\vajban\vajban.log`):
+End-to-end self test inside Word (opens a new temporary document - never the
+active one - round-trips text through the pane, asserts the result and fails on
+a timeout; logs to `%APPDATA%\vajban\vajban.log`):
 
 ```powershell
 $env:VAJBAN_SMOKE = '1'

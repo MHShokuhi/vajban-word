@@ -21,7 +21,8 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      # credentials stay persisted: this job pushes the sync branch below
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Compare the fork with the snapshot
         id: upstream

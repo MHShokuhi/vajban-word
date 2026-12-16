@@ -78,6 +78,10 @@ namespace Vajban.WordAddin
             {
                 WebRequest request = base.GetWebRequest(address);
                 request.Timeout = 15000;
+                // Timeout only bounds the connect and the response headers; a
+                // stalled body read is bounded by ReadWriteTimeout.
+                HttpWebRequest http = request as HttpWebRequest;
+                if (http != null) http.ReadWriteTimeout = 15000;
                 return request;
             }
         }

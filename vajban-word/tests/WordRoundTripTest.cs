@@ -12,6 +12,18 @@ static class WordRoundTripTest
         else Console.WriteLine("ok: " + what);
     }
 
+    // The placeholder character Word puts in Range.Text for an inline picture
+    // (Word 365 uses '/'; older versions use the object replacement char).
+    static int AnchorIndex(string paneText)
+    {
+        for (int i = 0; i < paneText.Length; i++)
+        {
+            char c = paneText[i];
+            if (c == '\u0001' || c == '\uFFFC' || c == '/') return i;
+        }
+        return -1;
+    }
+
     static void Main()
     {
         Word.Application app = new Word.Application();
@@ -62,6 +74,17 @@ static class WordRoundTripTest
             doc.Content.InsertBefore("صفر ");
             outcome = WordDocument.Apply(app, shifted, shifted.PaneText.Replace("دو", "۲"), false);
             Check(!outcome.Ok, "shifted selection refused");
+
+            // a structural insertion (a field with no result) shifts positions
+            // without changing the document text
+            doc.Content.Text = "AAAAAAAAAAAAAAAAAAAA\r";
+            app.Selection.SetRange(16, 18);
+            Snapshot structural = WordDocument.ReadSelection(app, out error);
+            Word.Field xe = doc.Fields.Add(doc.Range(0, 0), -1, "XE \"x\"", true);
+            outcome = WordDocument.Apply(app, structural, "BB", false);
+            Check(!outcome.Ok, "structurally shifted selection refused");
+            Check(outcome.Message.Contains("ساختار سند"), "refused because the structure changed, got: " + outcome.Message);
+            try { xe.Delete(); } catch { }
 
             // a snapshot from one document must not be applied to another
             doc.Content.Text = "الف ب\r";
@@ -156,6 +179,28 @@ static class WordRoundTripTest
             Check(outcome.Ok, "apply at row mark: " + outcome.Message);
             Check(table.Cell(1, 1).Range.Text.Contains("الفX"), "row mark text kept in last cell, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
 
+            // inserting at a cell mark right after a field must stay outside the field
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "ABC";
+            doc.Content.InsertAfter("پایان\r");
+            int fieldPos = table.Cell(1, 1).Range.Start + 3;
+            doc.Fields.Add(doc.Range(fieldPos, fieldPos), -1, "PAGE", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            int markAt = snap.PaneText.IndexOf("\n\a");
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Insert(markAt, " X"), false);
+            Check(outcome.Ok, "apply at cell end after field: " + outcome.Message);
+            Check(table.Cell(1, 1).Range.Text.Contains(" X"), "text inserted at cell end, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+            int xPos = -1;
+            for (int p = doc.Content.Start; p < doc.Content.End && xPos < 0; p++)
+            {
+                try { if (doc.Range(p, p + 1).Text == "X") xPos = p; } catch { }
+            }
+            Check(xPos > doc.Fields[1].Result.End, "insert stays after the field, x=" + xPos + " fieldEnd=" + doc.Fields[1].Result.End);
+            Check(doc.Fields[1].Result.Text == "1", "field result untouched, got: " + doc.Fields[1].Result.Text);
+            doc.Fields.Update();
+            Check(table.Cell(1, 1).Range.Text.Contains(" X"), "insert survives a field update, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+
             // content-control tags take Word positions but no text characters
             doc.Content.Text = "قبل\rبعد\r";
             doc.ContentControls.Add(Word.WdContentControlType.wdContentControlRichText, doc.Paragraphs[1].Range);
@@ -195,6 +240,102 @@ static class WordRoundTripTest
             Check(outcome.Ok, "apply selection after field: " + outcome.Message);
             Check(doc.Content.Text.Contains("دیگر"), "selection text after field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
             Check(doc.Fields.Count == 1, "field kept after selection apply, count=" + doc.Fields.Count);
+
+            // a hunk crossing a field result keeps the result intact: extra text
+            // goes after it, never inside it
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "ABC";
+            doc.Content.InsertAfter("پایان\r");
+            fieldPos = table.Cell(1, 1).Range.Start + 3;
+            doc.Fields.Add(doc.Range(fieldPos, fieldPos), -1, "PAGE", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("ABC1", "ABC1X"), false);
+            Check(outcome.Ok, "apply around a field result: " + outcome.Message);
+            Check(doc.Fields[1].Result.Text == "1", "field result untouched, got: " + doc.Fields[1].Result.Text);
+            Check(table.Cell(1, 1).Range.Text.Contains("ABC1X"), "text added after the field, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+
+            // changing the result itself is refused
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "ABC";
+            doc.Content.InsertAfter("پایان\r");
+            fieldPos = table.Cell(1, 1).Range.Start + 3;
+            doc.Fields.Add(doc.Range(fieldPos, fieldPos), -1, "PAGE", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("ABC1", "ABC2"), false);
+            Check(!outcome.Ok, "editing a field result refused");
+            Check(doc.Fields[1].Result.Text == "1", "field result kept after refusal, got: " + doc.Fields[1].Result.Text);
+
+            // an inline picture is an anchor: changes around it apply, a hunk
+            // over it is refused instead of deleting the picture
+            doc.Content.Text = "AB CD\r";
+            string png = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vajban-roundtrip.png");
+            System.IO.File.WriteAllBytes(png, Convert.FromBase64String(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="));
+            try
+            {
+                object missing = Type.Missing;
+                object picAt = doc.Range(1, 1);
+                doc.InlineShapes.AddPicture(png, ref missing, ref missing, ref picAt);
+                snap = WordDocument.ReadDocument(app, out error);
+                int anchorAt = AnchorIndex(snap.PaneText);
+                Check(anchorAt >= 0, "picture placeholder pulled");
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("B", "X"), false);
+                Check(outcome.Ok, "apply around a picture: " + outcome.Message);
+                Check(doc.InlineShapes.Count == 1, "picture kept, count=" + doc.InlineShapes.Count);
+                snap = WordDocument.ReadDocument(app, out error);
+                anchorAt = AnchorIndex(snap.PaneText);
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Remove(anchorAt, 1), false);
+                Check(!outcome.Ok, "deleting a picture anchor refused");
+                Check(doc.InlineShapes.Count == 1, "picture still there after the refusal, count=" + doc.InlineShapes.Count);
+            }
+            finally { try { System.IO.File.Delete(png); } catch { } }
+
+            // a failed apply that made no edit must not undo the user's previous action
+            doc.Content.Text = "الف ب\r";
+            snap = WordDocument.ReadDocument(app, out error);
+            object missingProtect = Type.Missing;
+            doc.Protect(Word.WdProtectionType.wdAllowOnlyReading, ref missingProtect, ref missingProtect, ref missingProtect, ref missingProtect);
+            try
+            {
+                outcome = WordDocument.Apply(app, snap, "الف پ\r", false);
+                Check(!outcome.Ok, "apply on a protected document fails");
+            }
+            finally { doc.Unprotect(); }
+            Check(doc.Content.Text.TrimEnd('\r') == "الف ب", "failed apply kept the document text, got: " + doc.Content.Text.Replace("\r", "|"));
+
+            // a failed cell-end insertion must fail the apply loudly, not be
+            // reported as a successful apply of zero edits
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "الف";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            string cellParagraph = snap.PaneText.Replace("الف\n\a", "الف\n\n\a");
+            object missingCellProtect = Type.Missing;
+            doc.Protect(Word.WdProtectionType.wdAllowOnlyReading, ref missingCellProtect, ref missingCellProtect, ref missingCellProtect, ref missingCellProtect);
+            try
+            {
+                outcome = WordDocument.Apply(app, snap, cellParagraph, false);
+                Check(!outcome.Ok, "cell-end insertion on a protected document fails the apply");
+            }
+            finally { doc.Unprotect(); }
+            Check(table.Cell(1, 1).Range.Text.Contains("الف"), "cell text kept after the failed apply, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
+
+            // hunks that normalize away (here: deleting the paragraph mark before
+            // a cell mark) are a no-op: Ok, but no change, so the caller keeps
+            // its snapshot instead of treating it as an applied edit
+            doc.Content.Text = "متن\r";
+            table = doc.Tables.Add(doc.Content, 1, 1);
+            table.Cell(1, 1).Range.Text = "الف";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            string mergedCell = snap.PaneText.Replace("الف\n\a", "الف\a");
+            outcome = WordDocument.Apply(app, snap, mergedCell, false);
+            Check(outcome.Ok, "cell-mark merge reports a no-op: " + outcome.Message);
+            Check(!outcome.Changed, "no-op reports no change");
+            Check(table.Cell(1, 1).Range.Text.Contains("الف"), "cell text kept after the no-op, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
 
             // a header with text is reported as not pulled
             doc.Content.Text = "متن سند\r";

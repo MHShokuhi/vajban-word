@@ -6,6 +6,11 @@ namespace Vajban.WordAddin
 {
     public static class Json
     {
+        // Word caps a document at 32 MB of text; JSON escaping can double that.
+        // Bounded so a corrupt or malicious message cannot exhaust memory, large
+        // enough for a whole large document plus its escapes and envelope.
+        public const int MaxJsonLength = 96 * 1024 * 1024;
+
         static readonly JavaScriptSerializer Ser = Create();
         // Serialize runs on the UI thread while the release check parses on a
         // background thread; JavaScriptSerializer is not documented thread-safe.
@@ -14,7 +19,7 @@ namespace Vajban.WordAddin
         static JavaScriptSerializer Create()
         {
             var s = new JavaScriptSerializer();
-            s.MaxJsonLength = int.MaxValue;
+            s.MaxJsonLength = MaxJsonLength;
             s.RecursionLimit = 200;
             return s;
         }

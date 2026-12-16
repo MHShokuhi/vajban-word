@@ -16,11 +16,27 @@ static class DiffTest
             fails++;
             Console.WriteLine("FAIL\n  a=" + Esc(a) + "\n  b=" + Esc(b) + "\n  got=" + Esc(got));
         }
+        // WordDocument.Apply edits in reverse order and relies on hunks being
+        // ascending, non-overlapping and inside the original text.
+        for (int i = 0; i < hunks.Count; i++)
+        {
+            bool bad = hunks[i].Start < 0 || hunks[i].End > a.Length ||
+                       hunks[i].Start > hunks[i].End ||
+                       (i > 0 && hunks[i].Start < hunks[i - 1].End);
+            if (bad)
+            {
+                fails++;
+                Console.WriteLine("FAIL: bad hunk order/bounds at " + i + " (" + hunks[i].Start + "," +
+                    hunks[i].End + ") after (" + (i > 0 ? hunks[i - 1].Start + "," + hunks[i - 1].End : "-") +
+                    ") for a=" + Esc(a));
+                break;
+            }
+        }
     }
 
     static string Esc(string s)
     {
-        return s.Replace("\r", "\\r").Replace("\n", "\\n");
+        return s.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\a", "\\a");
     }
 
     static void Main()
@@ -38,7 +54,9 @@ static class DiffTest
         Check("مي‌خواهم بروم", "می‌خواهم بروم");
 
         var rnd = new Random(1234);
-        string alphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی 0123.\n";
+        // Word text: Persian letters, digits, whitespace, table marks, control
+        // chars, a zero-width non-joiner and surrogate halves (emoji).
+        string alphabet = "ابپتثجچحخدذرزژسشصضطظعغفقکگلمنوهی 0123.\n\a\r\u200C\uD83D\uDE00";
         for (int t = 0; t < 3000; t++)
         {
             int la = rnd.Next(0, 60), lb = rnd.Next(0, 60);

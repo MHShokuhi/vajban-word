@@ -25,8 +25,37 @@
         }
     }
 
+    // The bundled app keeps the editor text in localStorage["vajban:draft"] (and
+    // still reads the legacy "dorostnevis:draft"). Drop it when Word text is
+    // pulled in and at the document lifecycle points so Word text does not
+    // outlive the document or the session. The app re-saves its draft ~350ms
+    // after any input, so a pull also schedules one late clear after that
+    // autosave settles; its dictionary and settings keys are never touched.
+    var DRAFT_CLEAR_DELAY = 1200; // ms, one-shot clear after a pull
+    var draftClearTimer = null;
+    function clearDraft() {
+        try {
+            localStorage.removeItem("vajban:draft");
+            localStorage.removeItem("dorostnevis:draft");
+        } catch (e) { }
+    }
+    function clearDraftAfterAutosave() {
+        clearDraft();
+        if (draftClearTimer !== null) clearTimeout(draftClearTimer);
+        draftClearTimer = setTimeout(function () {
+            draftClearTimer = null;
+            clearDraft();
+        }, DRAFT_CLEAR_DELAY);
+    }
+    window.addEventListener("pagehide", clearDraft);
+    document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "hidden") clearDraft();
+    });
+
     var state = { enabled: true, tracked: false, version: "", commit: "" };
     var received = null; // {id, mode, text}: the Word snapshot the pane is working on
+    var syncedText = ""; // editor text as last pulled from Word or applied back to it
+    var applyPending = null; // {id, text} of the apply request waiting for its "applied" reply
 
     function el(tag, attrs, text) {
         var n = document.createElement(tag);
@@ -91,6 +120,35 @@
     function popoverEl() { return byId("popover"); }
     function faNum(n) { return String(n).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[Number(d)]; }); }
 
+    // range.startOffset/endOffset only count inside the range's own container,
+    // not in #text: map every editor node to its global text offset so ranges in
+    // different nodes can be ordered. Built fresh per highlightSpans() call, so
+    // an editor mutation is always reflected by the next call.
+    function textOffsetMap() {
+        var map = new Map();
+        var ed = editor();
+        if (!ed) return map;
+        var walker = document.createTreeWalker(ed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null, false);
+        var pos = 0;
+        map.set(ed, 0);
+        for (var n = walker.nextNode(); n; n = walker.nextNode()) {
+            map.set(n, pos);
+            if (n.nodeType === 3) pos += n.nodeValue.length;
+        }
+        return map;
+    }
+
+    function textOffset(map, node, offset) {
+        if (!node) return offset;
+        var base = map.get(node);
+        if (base === undefined) return offset; // outside the editor: keep the raw offset
+        if (node.nodeType === 3) return base + offset;
+        // element container: offset counts child nodes
+        var sum = 0;
+        for (var i = 0; i < offset && i < node.childNodes.length; i++) sum += node.childNodes[i].textContent.length;
+        return base + sum;
+    }
+
     // The marked spans in reading order, taken from the CSS highlights the page paints.
     // null when this engine has no Highlight API (then the page's own note is driven).
     var MARK_NAMES = ["vb-red", "vb-yellow", "vb-blue", "vb-red-open", "vb-yellow-open", "vb-blue-open", "vb-sentence", "vb-sentence-open"];
@@ -98,15 +156,19 @@
         if (!window.CSS || !CSS.highlights || typeof Highlight !== "function") return null;
         var list = [];
         var seen = {};
+        var offsets = null;
         MARK_NAMES.forEach(function (name) {
             var set = CSS.highlights.get(name);
             if (!set) return;
             var sentence = name.indexOf("sentence") >= 0;
             var each = function (r) {
-                var key = r.startOffset + ":" + r.endOffset;
+                if (!offsets) offsets = textOffsetMap();
+                var s = r.startContainer ? textOffset(offsets, r.startContainer, r.startOffset) : r.startOffset;
+                var e = r.endContainer ? textOffset(offsets, r.endContainer, r.endOffset) : r.endOffset;
+                var key = s + ":" + e;
                 if (seen[key]) return;
                 seen[key] = true;
-                list.push({ s: r.startOffset, e: r.endOffset, sentence: sentence, range: r });
+                list.push({ s: s, e: e, sentence: sentence, range: r });
             };
             if (set.forEach) set.forEach(each);
             else Array.prototype.forEach.call(set, each);
@@ -213,8 +275,12 @@
     function renderState() {
         enabledBox.checked = !!state.enabled;
         trackedBox.checked = !!state.tracked;
-        getSel.disabled = getDoc.disabled = !state.enabled;
-        applyBtn.disabled = !state.enabled || !received;
+        var busy = applyPending !== null; // one Word round trip at a time
+        getSel.disabled = getDoc.disabled = !state.enabled || busy;
+        applyBtn.disabled = !state.enabled || !received || busy;
+        // these act on the add-in, not the document: they cannot work while it is off
+        trackedBox.disabled = !state.enabled;
+        checkReleaseBtn.disabled = !state.enabled;
         var v = "نسخهٔ افزونه " + (state.version || "?");
         if (state.commit) v += " — تعهد واج‌بان " + state.commit;
         meta.textContent = v;
@@ -223,8 +289,12 @@
     getSel.onclick = function () { post({ type: "get-text", mode: "selection" }); };
     getDoc.onclick = function () { post({ type: "get-text", mode: "document" }); };
     applyBtn.onclick = function () {
+        if (applyPending !== null) return;
         if (!received) { status("اول متن را از ورد بگیرید.", "warn"); return; }
-        post({ type: "apply-text", id: received.id, mode: received.mode, text: readText() });
+        var text = readText();
+        post({ type: "apply-text", id: received.id, mode: received.mode, text: text });
+        applyPending = { id: received.id, text: text };
+        renderState();
         status("در حال اعمال در ورد…");
     };
     settingsBtn.onclick = function () { pop.hidden = !pop.hidden; };
@@ -256,31 +326,58 @@
                 renderState();
                 break;
             case "word-text":
-                // never silently discard edits made in the pane
-                if (received && readText() !== received.text &&
+                // never silently discard edits made in the pane: compare with the
+                // last synced text, not with the snapshot (it may be gone after apply)
+                if (readText() !== syncedText &&
                         !window.confirm("متن پنل ویرایش شده است. با خواندن دوباره از ورد، تغییرهای پنل از دست می‌رود. ادامه داده شود؟")) {
                     status("خواندن متن از ورد لغو شد.", "warn");
+                    // the add-in stored the snapshot before sending it: tell it
+                    // to forget that one, or repeated cancels evict a live one
+                    post({ type: "word-text-cancelled", id: msg.id });
                     break;
                 }
                 received = { id: msg.id, mode: msg.mode, text: msg.text || "" };
                 navOffset = null;
                 setText(received.text);
+                syncedText = readText();
+                clearDraftAfterAutosave();
                 renderState();
                 showCount();
                 status((msg.mode === "selection" ? "متن انتخاب‌شده" : "متن اصلی سند") + " از ورد خوانده شد.", "ok");
                 post({ type: "debug", event: "word-text-received", length: received.text.length });
                 break;
             case "applied":
+                // exactly one applied reply per apply-text: it is the terminal
+                // message and always ends the pending state
+                var pending = applyPending;
+                applyPending = null;
                 if (msg.ok) {
-                    // the snapshot is consumed: further edits need a fresh pull from Word
-                    received = null;
-                    renderState();
-                    status(msg.message || "در ورد اعمال شد.", "ok");
+                    if (msg.noop) {
+                        // nothing changed in Word: the snapshot and the synced
+                        // baseline stay valid, so the pane can apply again or pull
+                        status(msg.message || "تغییری لازم نبود.");
+                    } else {
+                        // a pull can replace the snapshot while the apply is in
+                        // flight (the ribbon is not gated by the pane's busy
+                        // state): only consume the snapshot that was applied
+                        if (pending === null || received === null || received.id === pending.id) {
+                            // the snapshot is consumed: further edits need a fresh pull from Word
+                            received = null;
+                            // the baseline is the text that actually went to Word, so edits
+                            // made while the request was in flight still count as unsaved
+                            syncedText = pending !== null ? pending.text : readText();
+                            clearDraft();
+                        }
+                        status(msg.message || "در ورد اعمال شد.", "ok");
+                    }
                 }
                 else status(msg.message || "اعمال در ورد انجام نشد.", "err");
+                renderState();
                 post({ type: "debug", event: "applied-shown", ok: !!msg.ok });
                 break;
             case "status":
+                // informational: while an apply is in flight, the applied reply
+                // is terminal and owns applyPending, so a status never clears it
                 status(msg.text || "", msg.kind || "");
                 break;
             case "release-status":
@@ -296,8 +393,12 @@
                 break;
             case "request-apply":
                 if (!received) { status("اول متن را از ورد بگیرید.", "warn"); post({ type: "debug", event: "request-apply-no-snapshot" }); break; }
+                if (applyPending !== null) { post({ type: "debug", event: "request-apply-busy" }); break; }
                 post({ type: "debug", event: "request-apply", hasSnapshot: true });
-                post({ type: "apply-text", id: received.id, mode: received.mode, text: readText() });
+                var applyText = readText();
+                post({ type: "apply-text", id: received.id, mode: received.mode, text: applyText });
+                applyPending = { id: received.id, text: applyText };
+                renderState();
                 status("در حال اعمال در ورد…");
                 break;
         }

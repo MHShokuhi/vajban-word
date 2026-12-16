@@ -24,14 +24,21 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 if (-not $OutDir) { $OutDir = Join-Path (Split-Path -Parent $here) 'vajban-word\.build\pia' }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 
+# sha256 pins the exact nupkg downloaded from nuget.org: a changed package
+# (or a bumped version without a new hash) fails here instead of being used.
 $packages = @(
-    @{ id = 'microsoft.office.interop.word'; version = '15.0.4797.1004'; dll = 'Microsoft.Office.Interop.Word.dll' },
-    @{ id = 'microsoftofficecore'; version = '15.0.0'; dll = 'Office.dll' }
+    @{ id = 'microsoft.office.interop.word'; version = '15.0.4797.1004'; dll = 'Microsoft.Office.Interop.Word.dll'; sha256 = 'B3026AD69B9165086B016B145767F8C7688916FCDD4CC6A9BE301123051E66B4' },
+    @{ id = 'microsoftofficecore'; version = '15.0.0'; dll = 'Office.dll'; sha256 = 'A57440C73CEDDD32AAFEF6F25979F35C7ABF82D23FC9D74C6DB033224F598478' }
 )
 foreach ($p in $packages) {
     $nupkg = Join-Path $env:TEMP ($p.id + '.' + $p.version + '.nupkg')
     $zip = $nupkg + '.zip'
     Invoke-WebRequest "https://api.nuget.org/v3-flatcontainer/$($p.id)/$($p.version)/$($p.id).$($p.version).nupkg" -OutFile $nupkg
+    $actual = (Get-FileHash $nupkg -Algorithm SHA256).Hash
+    if ($actual -ne $p.sha256) {
+        Remove-Item $nupkg -Force -ErrorAction SilentlyContinue
+        throw "checksum mismatch for $($p.id) $($p.version): expected $($p.sha256), got $actual"
+    }
     Copy-Item $nupkg $zip -Force
     $dir = Join-Path $env:TEMP ('pia-' + $p.id)
     if (Test-Path $dir) { Remove-Item $dir -Recurse -Force }

@@ -16,12 +16,14 @@ namespace Vajban.WordAddin
         public int WindowHwnd;          // the Word window the snapshot came from
         public string DocumentFullName; // and the document identity inside it
         public string DocumentFingerprint; // hash of the main story, for selection snapshots
+        public int DocumentLength;         // Word positions in the main story, to notice structural shifts
         public bool HasExcludedStories;    // headers/footers/footnotes carry text that is not pulled
     }
 
     public class ApplyOutcome
     {
         public bool Ok;
+        public bool Changed; // at least one edit was written to the document
         public string Message;
     }
 
@@ -33,6 +35,7 @@ namespace Vajban.WordAddin
         /// <summary>Drops the trailing paragraph / cell marks: they are structure, not text to edit.</summary>
         public static string TrimEndMarks(string t)
         {
+            if (string.IsNullOrEmpty(t)) return "";
             int end = t.Length;
             while (end > 0 && (t[end - 1] == '\r' || t[end - 1] == '\a' || t[end - 1] == '\n')) end--;
             return t.Substring(0, end);
@@ -115,6 +118,7 @@ namespace Vajban.WordAddin
             snap.WindowHwnd = ActiveWindowHwnd(app);
             try { snap.DocumentFullName = doc.FullName ?? ""; } catch { snap.DocumentFullName = ""; }
             try { snap.DocumentFingerprint = Fingerprint(doc.Content.Text); } catch { snap.DocumentFingerprint = ""; }
+            try { snap.DocumentLength = doc.Content.End - doc.Content.Start; } catch { snap.DocumentLength = 0; }
         }
 
         static int ActiveWindowHwnd(Word.Application app)
@@ -201,6 +205,13 @@ namespace Vajban.WordAddin
                 string nowFingerprint = storyText != null ? Fingerprint(storyText) : "";
                 if (snap.DocumentFingerprint.Length > 0 && nowFingerprint != snap.DocumentFingerprint)
                     return Fail("متن سند از زمان خواندن تغییر کرده است؛ دوباره از ورد بگیرید.");
+                // Field codes and content-control tags take Word positions but no
+                // text, so the hash above cannot see them; a structural insertion
+                // still shifts the stored selection offsets.
+                int nowLength = -1;
+                try { nowLength = doc.Content.End - doc.Content.Start; } catch { }
+                if (snap.DocumentLength > 0 && nowLength >= 0 && nowLength != snap.DocumentLength)
+                    return Fail("ساختار سند از زمان خواندن تغییر کرده است؛ دوباره از ورد بگیرید.");
                 Word.Range check = MakeRange(doc, snap.Start, snap.End);
                 if (TrimEndMarks(check.Text) != snap.WordText)
                     return Fail("متن انتخاب‌شده از زمان خواندن تغییر کرده است؛ دوباره از ورد بگیرید.");
@@ -211,6 +222,11 @@ namespace Vajban.WordAddin
             if (approximate)
                 return Fail("متن یا تغییرها بیش از حد بزرگ است و اعمال انجام نشد (قالب‌بندی از دست می‌رفت). متن را به چند بخش کوچک‌تر تقسیم کنید - مثلاً یک بخش را در ورد انتخاب کنید - و دوباره از ورد بگیرید.");
             if (hunks.Count == 0) return Ok("تغییری برای اعمال نبود.");
+            if (AnchorSequence(snap.PaneText) != AnchorSequence(newPaneText))
+                return Fail("شیء جاسازی‌شده (تصویر، پانوشت یا نظر) در متن عوض شده است؛ دوباره از ورد بگیرید و تغییرها را دوباره اعمال کنید.");
+            hunks = ProtectAnchors(snap.PaneText, hunks);
+            if (hunks == null)
+                return Fail("شیء جاسازی‌شده (تصویر، پانوشت یا نظر) در محدودهٔ تغییر است؛ دوباره از ورد بگیرید و آن بخش را دست‌نخورده بگذارید.");
             hunks = ProtectCellMarks(snap.PaneText, hunks);
 
             // Word range positions count characters that have no text counterpart
@@ -219,13 +235,14 @@ namespace Vajban.WordAddin
             // map their own range, so an unrelated structure elsewhere in a large
             // document cannot block an apply on a clean page.
             List<OffsetSegment> segments = null;
+            List<ZeroSpan> fieldResults = null;
             int contentStart;
             if (snap.Mode == "document")
             {
                 contentStart = doc.Content.Start;
                 if (storyText != null && doc.Content.End - contentStart != storyText.Length)
                 {
-                    if (!TryBuildOffsetSegments(doc, doc.Content, storyText, out segments))
+                    if (!TryBuildOffsetSegments(doc, doc.Content, storyText, out segments, out fieldResults))
                     {
                         Log.Info("offset mapping failed: text length " + storyText.Length +
                             ", content [" + doc.Content.Start + "," + doc.Content.End + ")");
@@ -238,10 +255,10 @@ namespace Vajban.WordAddin
                 contentStart = snap.Start;
                 Word.Range selected = MakeRange(doc, snap.Start, snap.End);
                 string selectedText = "";
-                try { selectedText = selected.Text; } catch { }
+                try { selectedText = selected.Text ?? ""; } catch { }
                 if (selectedText.Length > 0 && selected.End - selected.Start != selectedText.Length)
                 {
-                    if (!TryBuildOffsetSegments(doc, selected, selectedText, out segments))
+                    if (!TryBuildOffsetSegments(doc, selected, selectedText, out segments, out fieldResults))
                     {
                         Log.Info("offset mapping failed in selection: text length " + selectedText.Length +
                             ", range [" + selected.Start + "," + selected.End + ")");
@@ -249,6 +266,34 @@ namespace Vajban.WordAddin
                     }
                 }
             }
+
+            // Field results and inline pictures are structure, not editable
+            // text: split hunks at them so their text stays untouched. The
+            // replacement must still contain that text in order; otherwise the
+            // object itself was edited and the apply is refused.
+            List<ZeroSpan> fixedSpans = FieldResultTextSpans(segments, contentStart, fieldResults);
+            List<int> anchors = AnchorPositions(doc, contentStart, snap.WordText.Length, segments);
+            foreach (int a in anchors) fixedSpans.Add(new ZeroSpan(a, a + 1));
+            fixedSpans.Sort(delegate(ZeroSpan x, ZeroSpan y) { return x.Start.CompareTo(y.Start); });
+            hunks = SplitAtFixedSpans(snap.PaneText, hunks, fixedSpans);
+            if (hunks == null)
+                return Fail("شیء جاسازی‌شده (تصویر، فیلد، پانوشت یا نظر) در محدودهٔ تغییر است؛ دوباره از ورد بگیرید و آن بخش را دست‌نخورده بگذارید.");
+            foreach (DiffHunk h in hunks)
+            {
+                if (HitsAnchor(h, anchors))
+                    return Fail("شیء جاسازی‌شده (تصویر یا شکل) در محدودهٔ تغییر است؛ دوباره از ورد بگیرید و آن بخش را دست‌نخورده بگذارید.");
+            }
+
+            // Map every hunk to Word positions before touching the document, so a
+            // hunk that would edit a field result is refused up front instead of
+            // half-applying.
+            List<WordEdit> edits;
+            string mapError = MapEdits(snap.PaneText, hunks, segments, contentStart, fieldResults, out edits);
+            if (mapError != null) return Fail(mapError);
+            // hunks can normalize away (an identical replacement, a hunk that
+            // only touched a kept mark): no real edit means no change, so the
+            // caller keeps its snapshot instead of reporting a successful apply
+            if (edits.Count == 0) return Ok("تغییری برای اعمال نبود.");
 
             bool prevTrack = false;
             Word.UndoRecord undo = null;
@@ -275,36 +320,29 @@ namespace Vajban.WordAddin
                 }
                 catch { }
 
-                var wordHunks = new List<DiffHunk>();
-                for (int i = hunks.Count - 1; i >= 0; i--)
+                foreach (WordEdit e in edits)
                 {
-                    DiffHunk h = hunks[i];
-                    if (h.Start == h.End && IsCellMarkPair(snap.PaneText, h.Start))
+                    if (e.CellEnd)
                     {
-                        int pos = MapTextToWord(segments, contentStart, h.Start);
-                        bool anchorBefore = h.Start > 0 &&
-                            snap.PaneText[h.Start - 1] != '\a' &&
-                            !IsParagraphMark(snap.PaneText[h.Start - 1]);
-                        InsertAtCellEnd(doc, pos, ToWord(h.Text), anchorBefore);
+                        if (!InsertAtCellEnd(doc, e.Start, e.Text, e.AnchorBefore))
+                            throw new InvalidOperationException("درج متن در انتهای خانهٔ جدول ممکن نشد.");
+                        applied++;
                     }
                     else
                     {
-                        wordHunks.Clear();
-                        MapHunk(segments, contentStart, h, wordHunks);
-                        for (int j = wordHunks.Count - 1; j >= 0; j--)
-                        {
-                            Word.Range r = MakeRange(doc, wordHunks[j].Start, wordHunks[j].End);
-                            r.Text = ToWord(wordHunks[j].Text);
-                        }
+                        Word.Range r = MakeRange(doc, e.Start, e.End);
+                        r.Text = e.Text;
+                        applied++;
                     }
-                    applied++;
                 }
 
-                return Ok(hunks.Count.ToString(CultureInfo.InvariantCulture) + " تغییر در ورد اعمال شد.");
+                ApplyOutcome done = Ok(applied.ToString(CultureInfo.InvariantCulture) + " تغییر در ورد اعمال شد.");
+                done.Changed = applied > 0;
+                return done;
             }
             catch (Exception ex)
             {
-                Log.Info("apply failed after " + applied + " hunk(s): " + ex);
+                Log.Info("apply failed after " + applied + " edit(s): " + ex);
                 bool rolledBack = false;
                 if (recording)
                 {
@@ -334,6 +372,72 @@ namespace Vajban.WordAddin
             }
         }
 
+        // Embedded objects are anchors: structure, not text. Range.Text carries
+        // placeholder characters for them. Word's documented values are U+0001
+        // (inline picture in older versions), U+0002 (footnote reference),
+        // U+0003 (endnote reference), U+0005 (comment reference) and U+0008
+        // (drawn object); U+FFFC is the generic object replacement character.
+        // Measured on Word 365: a footnote reference is U+0002, an inline
+        // picture is '/' (U+002F - protected by position, see AnchorPositions),
+        // while a comment reference and a floating shape/text-box anchor do not
+        // appear in Content.Text at all (the shape takes one zero-text Word
+        // position, which the offset mapping already skips).
+        static bool IsAnchor(char c)
+        {
+            return c == '\u0001' || c == '\u0002' || c == '\u0003' ||
+                   c == '\u0005' || c == '\u0008' || c == '\uFFFC';
+        }
+
+        static string AnchorSequence(string text)
+        {
+            string seq = "";
+            foreach (char c in text)
+                if (IsAnchor(c)) seq += c;
+            return seq;
+        }
+
+        // Never let a hunk span or delete an anchor. The hunk is split at the
+        // anchors and the replacement is split the same way; the anchor
+        // characters themselves stay in place. Returns null when a hunk would
+        // move an anchor (the replacement around it has a different anchor
+        // sequence), because the text cannot be redistributed safely then.
+        static List<DiffHunk> ProtectAnchors(string paneText, List<DiffHunk> hunks)
+        {
+            var result = new List<DiffHunk>();
+            foreach (DiffHunk h in hunks)
+            {
+                string orig = paneText.Substring(h.Start, h.End - h.Start);
+                if (AnchorSequence(orig) != AnchorSequence(h.Text)) return null;
+                string[] origParts = SplitAtAnchors(orig);
+                string[] replParts = SplitAtAnchors(h.Text);
+                int pos = h.Start;
+                for (int i = 0; i < origParts.Length; i++)
+                {
+                    if (origParts[i] != replParts[i])
+                        result.Add(new DiffHunk(pos, pos + origParts[i].Length, replParts[i]));
+                    pos += origParts[i].Length;
+                    if (i < origParts.Length - 1) pos++; // the anchor stays
+                }
+            }
+            return result;
+        }
+
+        static string[] SplitAtAnchors(string s)
+        {
+            var parts = new List<string>();
+            int start = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (IsAnchor(s[i]))
+                {
+                    parts.Add(s.Substring(start, i - start));
+                    start = i + 1;
+                }
+            }
+            parts.Add(s.Substring(start));
+            return parts.ToArray();
+        }
+
         // Table marks are structure, not text: never let a replacement range
         // swallow a cell mark (\a) or start on the paragraph mark that ends a
         // cell/row (\r\a) - Word rejects those edits with "not a valid action
@@ -356,7 +460,9 @@ namespace Vajban.WordAddin
                     if (o != null)
                     {
                         string text = r ?? "";
-                        if (o.Length > 0 || text.Length > 0)
+                        // an identical replacement is no edit at all: it would
+                        // only add an undo record and reset the character format
+                        if ((o.Length > 0 || text.Length > 0) && o != text)
                             parts.Add(new DiffHunk(pos, pos + o.Length, text));
                         pos += o.Length;
                         if (i < origParts.Length - 1) pos++; // skip the cell mark itself
@@ -379,7 +485,15 @@ namespace Vajban.WordAddin
                     }
                 }
                 foreach (DiffHunk p in parts)
-                    result.Add(NormalizeTableHunk(paneText, p));
+                {
+                    DiffHunk np = NormalizeTableHunk(paneText, p);
+                    // normalization can turn a hunk into an identical
+                    // replacement: applying it would only reset the character
+                    // format and add an undo record, so it is no edit at all
+                    if (np.Start == np.End && np.Text.Length == 0) continue;
+                    if (np.Text == paneText.Substring(np.Start, np.End - np.Start)) continue;
+                    result.Add(np);
+                }
             }
             return result;
         }
@@ -427,44 +541,40 @@ namespace Vajban.WordAddin
         }
 
         // Inserts text just before a cell/row mark without touching the mark.
-        static void InsertAtCellEnd(Word.Document doc, int pos, string text, bool anchorBefore)
+        // Returns true only when text was really inserted (the undo logic counts
+        // actual edits).
+        static bool InsertAtCellEnd(Word.Document doc, int pos, string text, bool anchorBefore)
         {
-            if (text.Length == 0) return;
+            if (text.Length == 0) return false;
+            Word.Cell cell = FindCellBefore(doc, pos);
+            if (cell != null) return InsertInCell(cell, text);
             if (anchorBefore)
             {
                 Word.Range r = MakeRange(doc, pos - 1, pos);
                 r.InsertAfter(text);
-                return;
-            }
-            // Empty cell (or row mark): there is no text before the mark to
-            // anchor an InsertAfter, so put the text at the end of the cell.
-            Word.Cell cell = FindCellBefore(doc, pos);
-            if (cell != null)
-            {
-                InsertInCell(doc, cell, text);
-                return;
+                return true;
             }
             Word.Range at = MakeRange(doc, pos, pos);
             at.InsertAfter(text);
+            return true;
         }
 
-        static void InsertInCell(Word.Document doc, Word.Cell cell, string text)
+        static bool InsertInCell(Word.Cell cell, string text)
         {
             try
             {
-                string content = TrimEndMarks(cell.Range.Text);
-                if (content.Length == 0)
-                {
-                    cell.Range.InsertBefore(text);
-                    return;
-                }
-                int at = cell.Range.Start + content.Length;
-                Word.Range r = MakeRange(doc, at - 1, at);
+                // Insert just before the cell mark, using Word positions only:
+                // the text mapping can land inside a field that ends the cell
+                // (its markers take Word positions but no text).
+                Word.Range r = cell.Range;
+                r.SetRange(r.End - 1, r.End - 1);
                 r.InsertAfter(text);
+                return true;
             }
             catch
             {
-                try { cell.Range.InsertBefore(text); } catch { }
+                try { cell.Range.InsertBefore(text); return true; }
+                catch { return false; }
             }
         }
 
@@ -523,10 +633,13 @@ namespace Vajban.WordAddin
         // zero-text spans, then synchronize the text with Word positions in one
         // pass. Table \r\a marks are handled by ConsumeTo (two text characters,
         // one Word position). No per-character COM calls, so it stays usable on
-        // very large documents.
-        static bool TryBuildOffsetSegments(Word.Document doc, Word.Range content, string text, out List<OffsetSegment> segments)
+        // very large documents. Field results are reported separately: their
+        // text is editable-looking but belongs to a field.
+        static bool TryBuildOffsetSegments(Word.Document doc, Word.Range content, string text,
+                                           out List<OffsetSegment> segments, out List<ZeroSpan> fieldResults)
         {
             segments = new List<OffsetSegment>();
+            fieldResults = new List<ZeroSpan>();
             var gaps = new List<ZeroSpan>();
             try
             {
@@ -546,6 +659,8 @@ namespace Vajban.WordAddin
                             if (end > content.End) continue;
                             AddGap(gaps, start, result.Start);
                             AddGap(gaps, result.End, end);
+                            if (result.Start >= content.Start && result.End > result.Start)
+                                fieldResults.Add(new ZeroSpan(result.Start, result.End));
                         }
                         catch
                         {
@@ -712,6 +827,56 @@ namespace Vajban.WordAddin
             return last.WordStart + (last.TextEnd - last.TextStart);
         }
 
+        // Text positions of embedded objects (inline pictures, OLE objects) in
+        // the mapped content. Range.Start is a Word position; positions outside
+        // the editable text are ignored.
+        static List<int> AnchorPositions(Word.Document doc, int contentStart, int textLength, List<OffsetSegment> segments)
+        {
+            var anchors = new List<int>();
+            try
+            {
+                foreach (Word.InlineShape shape in doc.InlineShapes)
+                {
+                    try
+                    {
+                        int textPos = MapWordToText(segments, contentStart, shape.Range.Start);
+                        if (textPos >= 0 && textPos < textLength) anchors.Add(textPos);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+            return anchors;
+        }
+
+        static int MapWordToText(List<OffsetSegment> segments, int contentStart, int wordPos)
+        {
+            if (segments == null) return wordPos - contentStart;
+            if (segments.Count == 0) return -1;
+            if (wordPos < segments[0].WordStart) return -1;
+            int lo = 0, hi = segments.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (segments[mid].WordStart <= wordPos) lo = mid + 1;
+                else hi = mid;
+            }
+            OffsetSegment seg = segments[lo - 1];
+            int textPos = seg.TextStart + (wordPos - seg.WordStart);
+            if (textPos > seg.TextEnd) textPos = seg.TextEnd; // inside a zero-text gap
+            return textPos;
+        }
+
+        // An edit that covers an anchor character would delete the object. An
+        // insertion right before or after it is fine.
+        static bool HitsAnchor(DiffHunk h, List<int> anchors)
+        {
+            if (h.End <= h.Start) return false;
+            foreach (int a in anchors)
+                if (a >= h.Start && a < h.End) return true;
+            return false;
+        }
+
         // Maps one hunk into Word positions. A hunk that crosses a field is
         // split: the replacement goes into the first slice, later slices are
         // deleted. The field itself is never touched.
@@ -748,6 +913,137 @@ namespace Vajban.WordAddin
                 int w = MapTextToWord(segments, contentStart, s);
                 output.Add(new DiffHunk(w, w, h.Text));
             }
+        }
+
+        // One concrete Word edit, mapped before anything in the document changes:
+        // either replacing [Start, End), or inserting Text at the end of a table
+        // cell (CellEnd).
+        struct WordEdit
+        {
+            public int Start;
+            public int End;
+            public string Text;
+            public bool CellEnd;
+            public bool AnchorBefore;
+
+            public WordEdit(int start, int end, string text, bool cellEnd, bool anchorBefore)
+            {
+                Start = start;
+                End = end;
+                Text = text;
+                CellEnd = cellEnd;
+                AnchorBefore = anchorBefore;
+            }
+        }
+
+        // Maps every hunk to Word edits in apply order (last position first) and
+        // validates them. Refusing here, before the first edit, keeps a field or
+        // anchor from being half-edited.
+        static string MapEdits(string paneText, List<DiffHunk> hunks, List<OffsetSegment> segments,
+                               int contentStart, List<ZeroSpan> fieldResults, out List<WordEdit> edits)
+        {
+            edits = new List<WordEdit>();
+            var wordHunks = new List<DiffHunk>();
+            for (int i = hunks.Count - 1; i >= 0; i--)
+            {
+                DiffHunk h = hunks[i];
+                if (h.Start == h.End && IsCellMarkPair(paneText, h.Start))
+                {
+                    if (h.Text.Length == 0) continue;
+                    int pos = MapTextToWord(segments, contentStart, h.Start);
+                    bool anchorBefore = h.Start > 0 &&
+                        paneText[h.Start - 1] != '\a' &&
+                        !IsParagraphMark(paneText[h.Start - 1]);
+                    edits.Add(new WordEdit(pos, pos, ToWord(h.Text), true, anchorBefore));
+                }
+                else
+                {
+                    wordHunks.Clear();
+                    MapHunk(segments, contentStart, h, wordHunks);
+                    for (int j = wordHunks.Count - 1; j >= 0; j--)
+                    {
+                        DiffHunk w = wordHunks[j];
+                        if (w.Start == w.End && w.Text.Length == 0) continue; // nothing to do
+                        edits.Add(new WordEdit(w.Start, w.End, ToWord(w.Text), false, false));
+                    }
+                }
+            }
+            foreach (WordEdit e in edits)
+            {
+                // A cell-end insertion is anchored to the cell, never to the
+                // approximate text position, so it cannot land in a field.
+                if (e.CellEnd) continue;
+                if (HitsFieldResult(e, fieldResults))
+                    return "تغییر با نتیجهٔ یک فیلد ورد هم‌پوشانی دارد و اعمال نشد؛ فیلد را در ورد به متن تبدیل کنید (Ctrl+Shift+F9) یا تغییر را بیرون از فیلد بگذارید و دوباره از ورد بگیرید.";
+            }
+            return null;
+        }
+
+        // Field results as text positions of the snapshot text, in order.
+        static List<ZeroSpan> FieldResultTextSpans(List<OffsetSegment> segments, int contentStart, List<ZeroSpan> fieldResults)
+        {
+            var spans = new List<ZeroSpan>();
+            if (fieldResults == null) return spans;
+            foreach (ZeroSpan r in fieldResults)
+            {
+                int a = MapWordToText(segments, contentStart, r.Start);
+                int b = MapWordToText(segments, contentStart, r.End);
+                if (a >= 0 && b > a) spans.Add(new ZeroSpan(a, b));
+            }
+            spans.Sort(delegate(ZeroSpan x, ZeroSpan y) { return x.Start.CompareTo(y.Start); });
+            return spans;
+        }
+
+        // Fixed text is structure (a field result, an inline picture): a hunk
+        // that crosses it is split so it stays untouched. The replacement is cut
+        // around that text, which it must still contain (in order); otherwise
+        // the object itself was edited and the apply is refused (null).
+        static List<DiffHunk> SplitAtFixedSpans(string paneText, List<DiffHunk> hunks, List<ZeroSpan> spans)
+        {
+            if (spans.Count == 0) return hunks;
+            var result = new List<DiffHunk>();
+            foreach (DiffHunk h in hunks)
+            {
+                int pos = h.Start;
+                string repl = h.Text;
+                bool ok = true;
+                foreach (ZeroSpan r in spans)
+                {
+                    if (r.End <= pos || r.Start >= h.End) continue;
+                    if (pos > r.Start || h.End < r.End) { ok = false; break; } // hunk starts or ends inside it
+                    string orig = paneText.Substring(r.Start, r.End - r.Start);
+                    int k = repl.IndexOf(orig, StringComparison.Ordinal);
+                    if (k < 0) { ok = false; break; }
+                    if (r.Start > pos || k > 0)
+                    {
+                        string piece = repl.Substring(0, k);
+                        if (piece != paneText.Substring(pos, r.Start - pos))
+                            result.Add(new DiffHunk(pos, r.Start, piece));
+                    }
+                    pos = r.End;
+                    repl = repl.Substring(k + orig.Length);
+                }
+                if (!ok) return null;
+                if ((pos < h.End || repl.Length > 0) && repl != paneText.Substring(pos, h.End - pos))
+                    result.Add(new DiffHunk(pos, h.End, repl));
+            }
+            return result;
+        }
+
+        static bool HitsFieldResult(WordEdit e, List<ZeroSpan> fieldResults)
+        {
+            if (fieldResults == null) return false;
+            foreach (ZeroSpan s in fieldResults)
+            {
+                if (e.End > e.Start)
+                {
+                    // Any overlap, including a range that starts on the field's
+                    // end marker (that edit would replace the marker itself).
+                    if (e.Start <= s.End && e.End > s.Start) return true;
+                }
+                else if (e.Start >= s.Start && e.Start <= s.End) return true;
+            }
+            return false;
         }
 
         static void DisableOption(Word.Options options, Func<Word.Options, bool> get, Action<Word.Options, bool> set,

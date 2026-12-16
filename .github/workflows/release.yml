@@ -2,24 +2,35 @@ name: Release
 
 # Manual only (Actions -> Release -> Run workflow), so a small update never
 # makes a useless release. Bump vajban-word/VERSION first; the tag is v<version>.
+#
+# Two jobs on purpose: the build job runs all third-party/upstream build code
+# with a read-only token, and only the publish job - which just calls
+# `gh release create` - ever sees a write token.
 
 on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     # only the default branch may publish; a manual run on a feature branch is skipped
     if: github.ref == 'refs/heads/main'
     runs-on: windows-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
 
       - name: Read the add-in version
         id: version
@@ -55,9 +66,11 @@ jobs:
           $LASTEXITCODE = 0
           Write-Host "will create $env:TAG"
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: lts/*
+          # pinned, not lts/*: jsdom 31 needs ^22.22.2 || ^24.15.0 || >=26.0.0
+          # (the lockfile's strictest engine requirement) and dev runs node 26
+          node-version: 26
           cache: npm
           cache-dependency-path: vajban-src/package-lock.json
 
@@ -84,11 +97,9 @@ jobs:
           VT_API_KEY: ${{ secrets.VT_API_KEY }}
         run: ./scripts/scan-virustotal.ps1 -FilePath vajban-word/release/vajban-word.zip -OutFile vt-notes.md -NoPause
 
-      - name: Create the GitHub release
+      - name: Write the release notes
         shell: pwsh
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
           $upstream = (Get-Content vajban-src/UPSTREAM.txt | Where-Object { $_ -match '^commit=' }) -replace '^commit=', ''
@@ -111,4 +122,32 @@ jobs:
           )
           if (Test-Path vt-notes.md) { $lines += ''; $lines += (Get-Content vt-notes.md) }
           $lines -join "`n" | Set-Content release-notes.md -Encoding utf8
-          gh release create "$env:TAG" "vajban-word/release/vajban-word.zip" --title "vajban-word $env:VERSION" --notes-file release-notes.md
+          # one flat folder, so the downloaded artifact has both files at the top
+          New-Item -ItemType Directory -Force release-artifacts | Out-Null
+          Copy-Item vajban-word/release/vajban-word.zip release-artifacts
+          Copy-Item release-notes.md release-artifacts
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: vajban-word-release
+          path: release-artifacts/
+          if-no-files-found: error
+
+  publish:
+    # the only job with a write token: it never runs build code, it just
+    # downloads the checked artifact and creates the release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: vajban-word-release
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: gh release create "$TAG" vajban-word.zip --title "vajban-word $VERSION" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"

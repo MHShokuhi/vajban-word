@@ -57,8 +57,17 @@ Out of scope / handled upstream:
 
 ## What the add-in does with data
 
-The add-in works offline. It only contacts `api.github.com` when you press
-*بررسی نسخهٔ تازه* (check for a new release), and it never downloads or installs
-anything by itself. Document text stays in Word, the local WebView2 pane and
-`%APPDATA%\vajban\vajban.log` (the log records events and errors, not document
-text). There is no telemetry. The privacy page in the pane has the details.
+The add-in works offline. The pane blocks every network request except its
+local `https://vajban.local` origin, so nothing in it - including the upstream
+report-suggestion feature - reaches the internet. The add-in itself only
+contacts `api.github.com` when you press *بررسی نسخهٔ تازه* (check for a new
+release), and it never downloads or installs anything by itself.
+
+Document text stays in Word and the local WebView2 pane; no document text is
+sent over the network. The pane keeps an editor draft in page storage
+(`localStorage`, key `vajban:draft`); the bridge clears it when text is pulled,
+after an apply and when the page exits, but the WebView2 profile
+(`%LOCALAPPDATA%\vajban\webview2`) may retain cache and other page storage
+across sessions until you uninstall or delete it. `%APPDATA%\vajban\vajban.log`
+records events and errors, not document text. There is no telemetry. The privacy
+page in the pane has the details.

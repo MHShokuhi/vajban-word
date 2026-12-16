@@ -35,6 +35,33 @@ foreach ($key in @(
     if (Test-Path $key) { Remove-Item $key -Recurse -Force }
 }
 
+# Word's "disabled items" entries (Resiliency\DisabledItems) hold the add-in's
+# CLSID in a binary blob and survive a reinstall; remove only exact CLSID matches.
+$officeRoot = 'HKCU:\Software\Microsoft\Office'
+if (Test-Path $officeRoot) {
+    foreach ($officeKey in Get-ChildItem $officeRoot -ErrorAction SilentlyContinue) {
+        $disabledKey = "HKCU:\Software\Microsoft\Office\$($officeKey.PSChildName)\Word\Resiliency\DisabledItems"
+        if (-not (Test-Path $disabledKey)) { continue }
+        $key = Get-Item $disabledKey
+        foreach ($name in $key.GetValueNames()) {
+            # the default value has the name '': Remove-ItemProperty cannot remove it
+            if ([string]::IsNullOrEmpty($name)) { continue }
+            $value = $key.GetValue($name)
+            # the blob is UTF-16LE text; keep printable characters so the CLSID
+            # comparison cannot match across binary garbage
+            $text = if ($value -is [byte[]]) { [Text.Encoding]::Unicode.GetString($value) } else { [string]$value }
+            $text = ($text -replace '[^\x20-\x7E]', ' ')
+            foreach ($clsid in @($addinClsid, $ctrlClsid)) {
+                if ($text.IndexOf($clsid, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                    Remove-ItemProperty -Path $disabledKey -Name $name -Force
+                    Write-Host "removed Word's disabled-items entry '$name' ($clsid)"
+                    break
+                }
+            }
+        }
+    }
+}
+
 if (Test-Path $target) { Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue }
 if (-not $KeepSettings -and (Test-Path "$env:APPDATA\vajban")) {
     Remove-Item "$env:APPDATA\vajban" -Recurse -Force -ErrorAction SilentlyContinue

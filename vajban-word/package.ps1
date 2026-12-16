@@ -23,6 +23,24 @@ $repo = Split-Path -Parent $here
 $dist = Join-Path $here 'dist'
 if (-not (Test-Path (Join-Path $dist 'Vajban.WordAddin.dll'))) { throw 'nothing built: run build.ps1 first.' }
 
+# A stale dist must never be packaged: version.ini records the plugin version
+# and the upstream commit the build was made from.
+$versionIni = Join-Path $dist 'version.ini'
+if (-not (Test-Path $versionIni)) { throw 'dist\version.ini is missing: run build.ps1 first.' }
+$stamped = @{}
+foreach ($line in Get-Content $versionIni) { if ($line -match '^(\w+)=(.*)$') { $stamped[$Matches[1]] = $Matches[2].Trim() } }
+$pluginVersion = (Get-Content (Join-Path $here 'VERSION') -Raw).Trim()
+if ($stamped['plugin'] -ne $pluginVersion) {
+    throw "dist was built for plugin $($stamped['plugin']) but VERSION is ${pluginVersion}: run build.ps1 again."
+}
+$upstreamFile = Join-Path $repo 'vajban-src\UPSTREAM.txt'
+if (Test-Path $upstreamFile) {
+    $upstreamCommit = ((Get-Content $upstreamFile | Where-Object { $_ -match '^commit=' }) -replace '^commit=', '').Trim()
+    if ($upstreamCommit -and $stamped['commit'] -ne $upstreamCommit) {
+        throw "dist was built from upstream commit $($stamped['commit']) but vajban-src is at ${upstreamCommit}: run build.ps1 again."
+    }
+}
+
 $release = Join-Path $here 'release'
 $zip = Join-Path $release 'vajban-word.zip'
 $stage = Join-Path $env:TEMP ('vajban-release-' + [guid]::NewGuid().ToString('N'))
