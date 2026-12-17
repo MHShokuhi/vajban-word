@@ -1,7 +1,7 @@
 // Builds tgcloud/lib/vajban.js: the vajban engine (packages/vajban/src/index.ts, the same code as the npm package and the
 // site) as a plain ES module for Telegram Serverless (a V8 isolate: no npm packages, no filesystem, relative .js imports
-// only, and at most 1 MiB per module). Every data file becomes tgcloud/lib/data/<name>.js, which joins string pieces
-// (tgcloud/lib/data/<name>_<n>.js, each well under the limit) and parses them.
+// only, and at most 1 MiB per module). Every data file becomes tgcloud/lib/data/<name>.js, its data written as a
+// JavaScript literal, cut into pieces (tgcloud/lib/data/<name>_<n>.js, each well under the limit) where it is longer.
 import { build } from "esbuild";
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -16,24 +16,78 @@ rmSync(DATA, { recursive: true, force: true });
 mkdirSync(DATA, { recursive: true });
 const PIECE = 600_000; // UTF-8 bytes per piece: the module limit is 1 MiB
 const made = new Set();
+/**
+ * Writes `value` as tgcloud/lib/data/<base>.js, a module whose default export is that value written as a JavaScript
+ * literal (JSON is one), so the engine's memory holds the parsed data and the module's source only: no second copy as a
+ * JSON string to parse. With that copy the first fix of a message went over Telegram Serverless's memory limit (by
+ * 1.18.0; 1.16.0 still fit) and the bot answered nothing but /start; without it there is room for 4 to 8 MB more
+ * (measured 2026-12-17). A value over the module limit is cut: an array into runs of items, an object into runs of
+ * keys, a string into pieces, each its own module (<base>_<n>.js), put back together by <base>.js.
+ */
+function writeValue(value, base) {
+    const text = JSON.stringify(value);
+    if (Buffer.byteLength(text) <= PIECE) {
+        writeFileSync(join(DATA, `${base}.js`), `export default ${text};\n`);
+        return;
+    }
+    let n = 0;
+    const parts = [];
+    const part = (v) => {
+        const name = `${base}_${n++}`;
+        writeValue(v, name);
+        parts.push(name);
+        return `p${parts.length - 1}`;
+    };
+    let body;
+    if (typeof value === "string") {
+        const pieces = [];
+        let cur = "", bytes = 0;
+        for (const ch of value) {
+            // bytes as written in the module, escapes counted, and room for the quotes
+            const b = Buffer.byteLength(JSON.stringify(ch)) - 2;
+            if (bytes + b > PIECE - 2) { pieces.push(cur); cur = ""; bytes = 0; }
+            cur += ch; bytes += b;
+        }
+        pieces.push(cur);
+        body = pieces.map(part).join(" + ");
+    } else if (Array.isArray(value)) {
+        let cur = [], bytes = 0;
+        // runs of items; an item alone over the limit gets a module of its own
+        const pieces = [];
+        const flush = () => { if (cur.length) pieces.push(part(cur)); cur = []; bytes = 0; };
+        for (const item of value) {
+            const b = Buffer.byteLength(JSON.stringify(item)) + 1;
+            if (b > PIECE) { flush(); pieces.push(`[${part(item)}]`); continue; }
+            if (bytes + b > PIECE) flush();
+            cur.push(item); bytes += b;
+        }
+        flush();
+        body = `[].concat(${pieces.join(", ")})`;
+    } else {
+        // runs of keys; a key whose value alone is over the limit gets a module of its own
+        const pieces = [];
+        let cur = {}, bytes = 0;
+        const flush = () => { if (Object.keys(cur).length) pieces.push(part(cur)); cur = {}; bytes = 0; };
+        for (const [k, v] of Object.entries(value)) {
+            const b = Buffer.byteLength(JSON.stringify(k) + JSON.stringify(v)) + 2;
+            if (b > PIECE) { flush(); pieces.push(`{ ${JSON.stringify(k)}: ${part(v)} }`); continue; }
+            if (bytes + b > PIECE) flush();
+            cur[k] = v; bytes += b;
+        }
+        flush();
+        body = `Object.assign({}, ${pieces.join(", ")})`;
+    }
+    const imports = parts.map((p, i) => `import p${i} from "./${p}.js";`).join("\n");
+    writeFileSync(join(DATA, `${base}.js`), `${imports}\nexport default ${body};\n`);
+}
+
 /** tgcloud/lib/data/<name>.js for a JSON file, once; returns its path relative to lib/vajban.js. */
 function dataModule(file) {
     // module names: letters, digits and «_» only (Serverless refuses dots, e.g. «alef-madd.0»)
     const name = file.split("/").pop().replace(/\.json$/, "").replace(/[^A-Za-z0-9]/g, "_");
     if (!made.has(name)) {
         made.add(name);
-        const text = JSON.stringify(JSON.parse(readFileSync(file, "utf8")));
-        const pieces = [];
-        let cur = "", bytes = 0;
-        for (const ch of text) {
-            const b = Buffer.byteLength(ch);
-            if (bytes + b > PIECE) { pieces.push(cur); cur = ""; bytes = 0; }
-            cur += ch; bytes += b;
-        }
-        pieces.push(cur);
-        pieces.forEach((p, i) => writeFileSync(join(DATA, `${name}_${i}.js`), `export default ${JSON.stringify(p)};\n`));
-        const imports = pieces.map((_, i) => `import p${i} from "./${name}_${i}.js";`).join("\n");
-        writeFileSync(join(DATA, `${name}.js`), `${imports}\nexport default JSON.parse(${pieces.map((_, i) => `p${i}`).join(" + ")});\n`);
+        writeValue(JSON.parse(readFileSync(file, "utf8")), name);
     }
     return `./data/${name}.js`;
 }

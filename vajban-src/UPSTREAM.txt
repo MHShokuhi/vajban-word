@@ -1,4 +1,4 @@
 repo=https://github.com/MHShokuhi/vajban
 upstream=https://github.com/NavidBerahmand/vajban
-commit=aa60eaa8dc9d55094305eab4aba15e1fb4b67033
-date=2026-12-17T14:35:28+03:30
+commit=4dbbed2ca0557588291d37a8d0554768a3eace37
+date=2026-12-18T00:43:41+03:30

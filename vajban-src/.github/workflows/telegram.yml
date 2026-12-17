@@ -31,6 +31,22 @@ jobs:
       - run: npm ci
       - name: Build the engine module (tgcloud/lib/vajban.js)
         run: node packages/telegram/build.mjs
+      - name: Try a message on Telegram Serverless before deploying
+        working-directory: packages/telegram
+        env:
+          TGCLOUD_TOKEN: ${{ secrets.TGCLOUD_TOKEN }}
+        run: |
+          # `tgcloud run` runs this checkout's handler in the cloud without deploying it, on a text as long as the bot
+          # reads (3500 characters, lib/reply.js), the most memory a message takes. The chat does not exist, so a
+          # handler that got through the fix ends with «chat not found»; anything else (above all «Memory limit
+          # exceeded», the bot's silence from 1.18.0 to 1.25.0) stops the deploy. On 2026-12-17 such a text had room
+          # for 2 to 4 MB more.
+          node -e '
+            const base = "اين كتاب بخصوص خوبه و من میخواهم به خانه بروم، تاثير داره. کتابها را میخوانم و بنظرم خوبه. ";
+            process.stdout.write(JSON.stringify({ text: base.repeat(40).slice(0, 3500), chat: { id: 1 }, message_id: 1 }));' > /tmp/long.json
+          out=$(npx -y -p @tgcloud/cli@0.3.0 tgcloud run handlers/message "$(cat /tmp/long.json)" 2>&1 || true)
+          echo "$out"
+          echo "$out" | grep -q "chat not found" || { echo "::error::the bot's message handler failed on Telegram Serverless"; exit 1; }
       - name: Push to Telegram Serverless
         working-directory: packages/telegram
         env:
