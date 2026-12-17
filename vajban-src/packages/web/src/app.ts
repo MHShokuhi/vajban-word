@@ -661,10 +661,10 @@ function buildCards(text: string) {
                 ${labels.map((l) => `<span class="chip">${esc(l)}</span>`).join("")}
                 ${styleOnly ? '<span class="chip chip-advice">ویرایش زبانی · پیشنهاد</span>' : editingCertain ? '<span class="chip">ویرایش زبانی · غلط قطعی</span>' : certain ? "" : advice ? `<span class="chip chip-advice">${isRecommendation(m) ? "توصیۀ کتاب · پیشنهاد" : m.ruleId === "may-break" ? "پیشنهاد سبکی" : "پیشنهاد"}</span>` : '<span class="chip chip-judge">نیازمند تشخیص</span>'}
             </div>
-            <p class="change">
+            ${isSentenceNote(m) && !m.fix ? "" : `<p class="change">
                 <span class="from">${show(clip(original)) || "&nbsp;"}</span>
                 ${m.fix ? `<span class="arrow" aria-hidden="true">←</span><span class="to">${(alts ?? [m]).map((x) => show(clip(fixedBy(x))) || "(حذف)").join('<span class="or"> یا </span>')}</span>` : ""}
-            </p>
+            </p>`}
             ${unseen ? `<p class="change change-words"><span class="from">${esc(unseen[0])}</span><span class="arrow" aria-hidden="true">←</span><span class="to">${esc(unseen[1])}</span></p>` : ""}
             <p class="msg">${esc(msg)}</p>
             ${sources.map((src) => `<p class="source">${citation(src)}</p>`).join("")}

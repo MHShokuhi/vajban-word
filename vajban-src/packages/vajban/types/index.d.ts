@@ -235,9 +235,17 @@ export interface OcrFixOptions {
      *   («بدیوار» → «به دیوار»، «اورا» → «او را»), where the rules do not write the word their own way;
      * - `"auto"`: only the silent typing fixes, as `fix(text, { level: "auto" })` (1.13.0): spaces around punctuation,
      *   «می»، «ها»، ZWNJs, Arabic «ي/ك», errors wrong in every context («بخصوص» → «به‌خصوص»);
-     * - `false`: none; the printing's spelling kept, only OCR's errors fixed.
+     * - `false`: none; the printing's spelling kept, only OCR's errors fixed;
+     * - `"print"` (1.25.0): an old book kept as it was printed, nothing a reader sees changed: only the spacing of
+     *   «می»، «ها»، «است»، «بی»، «تر» where the look stays (a space made a ZWNJ or a ZWNJ a space: «می کند» →
+     *   «می‌کند»; «میکند»، «و‌معلوم» stay), spaces next to punctuation moved («است .» → «است.»; no mark itself changed)
+     *   and Arabic «ي/ك/ى» written «ی/ک»; never a letter, a hamza, an ezafe, a join or a split of the print's. Each
+     *   fix is judged piece by piece: from «رفت ،میکند» only the comma's spaces («رفت، میکند»). No OCR split either,
+     *   unless `kinds` or `loose` are given (`loose` alone: the default kinds, every first guess). On 55 fa.wikisource books (raw scan text against the
+     *   proofread page, which follows the print) the default spelling took the text 16% further from the print; this
+     *   leaves it about as near as the raw text.
      */
-    spelling?: boolean | "auto" | "certain";
+    spelling?: boolean | "auto" | "certain" | "print";
     /**
      * The kinds to fix. Default `["joined", "broken"]`: on a whole book the careful fixes were 82% exactly right, 12%
      * half right, 3% wrong, 2% on a sound word (loose: 81%, 13%, 4%, 2%). `letters` is less sure, `old` is the old

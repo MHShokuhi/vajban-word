@@ -252,11 +252,67 @@ test("ocrFix(): the sure kinds' first suggestion put in, the rest returned; a se
     assert.equal(asPrinted.text, "من شروع کردم از ارتباط ، میخواستم بگویم.");
     assert.deepEqual(asPrinted.spelling, []);
     await assert.rejects(vajban.ocrFix(spaced, { spelling: "no" }), TypeError);
+    await assert.rejects(vajban.ocrFix(spaced, { spelling: "print", kinds: ["nope"] }), TypeError);
     // 1.14.0: what OCR makes of the ezafe and the tanvin, fixed as the site fixes it by itself
     const marks = await vajban.ocrFix('همۀٔ سنگها و هم ٔآنها را دیدم ولی اصلا" نفهمیدم و او گفت "اصلا" و رفت.', { kinds: [] });
     assert.equal(marks.text, "همۀ سنگها و همۀ آنها را دیدم ولی اصلاً نفهمیدم و او گفت «اصلاً» و رفت.");
     await assert.rejects(vajban.ocrFix(text, { kinds: ["nope"] }), TypeError);
     await assert.rejects(vajban.ocrFix(1), TypeError);
+});
+
+test("1.25.0: ocrFix with spelling: \"print\" keeps how the printed words look", async () => {
+    const old = "اینرا بموجب قانون میتواند می کند وجواب داد خانه ها . ترا دیدم كه دوره قانون گذاری ازارتباط";
+    const r = await vajban.ocrFix(old, { spelling: "print" });
+    // «می کند» → «می‌کند», «خانه ها» → «خانه‌ها», « .» → «.», «ك» → «ک»; the print's own joins and spellings stay
+    // («اینرا»، «بموجب»، «میتواند»، «ترا»، «دوره»، «قانون گذاری»), and no OCR split is made unless asked for
+    assert.equal(r.text, "اینرا بموجب قانون میتواند می‌کند وجواب داد خانه‌ها. ترا دیدم که دوره قانون گذاری ازارتباط");
+    assert.deepEqual(r.applied, []);
+    assert.ok(r.skipped.some((s) => s.text === "ازارتباط"));
+    assert.ok(r.spelling.every((i) => ["mi-prefix", "plural-ha", "punctuation", "normalize-characters"].includes(i.rule)));
+    // the spelling list replays: each fix's offsets are into the text just before it
+    let replay = old;
+    for (const i of r.spelling) replay = replay.slice(0, i.start) + i.replacements[0] + replay.slice(i.end);
+    assert.equal(replay, r.text);
+    // given kinds, the careful splits of those kinds, as without "print"
+    assert.equal((await vajban.ocrFix("ازارتباط وجواب", { spelling: "print", kinds: ["joined"] })).text, "از ارتباط و جواب");
+    // loose alone: the default kinds, every first guess
+    assert.equal((await vajban.ocrFix("ازارتباط وجواب", { spelling: "print", loose: true })).text, "از ارتباط و جواب");
+    // a second run changes nothing
+    assert.equal((await vajban.ocrFix(r.text, { spelling: "print" })).text, r.text);
+    const same = async (t, want = t) => {
+        const once = (await vajban.ocrFix(t, { spelling: "print" })).text;
+        assert.equal(once, want, t);
+        assert.equal((await vajban.ocrFix(once, { spelling: "print" })).text, once, `again: ${t}`);
+    };
+    // a letter, a hamza, an ezafe, a joined «ب» or «را» is never touched, not even riding on a mark's fix
+    for (const t of ["آهنک", "مسئله", "رییس", "خانهٔ ما", "بدیوار", "اورا"]) await same(t);
+    // the engine gives a word's fixes as one: only the mark's space is taken from it
+    await same("رفت،میکند", "رفت، میکند");
+    await same("رفت ،میکند", "رفت، میکند");
+    await same("همین قرار،جرأت نمیکردم", "همین قرار، جرأت نمیکردم");
+    await same("خنجر بشود،دگمهٔ", "خنجر بشود، دگمهٔ");
+    await same("آمد ،فرمانفرما", "آمد، فرمانفرما");
+    await same("نشد ،بمحض", "نشد، بمحض");
+    // Arabic «ي/ك/ى» everywhere in a word, even with letters between them
+    await same("كه يكي از كتابهاي كوچك", "که یکی از کتابهای کوچک");
+    await same("مي‌كند", "می‌کند");
+    await same("كوچك ،بزرگ", "کوچک، بزرگ");
+    await same("بعضي ها و بانك ها", "بعضی‌ها و بانک‌ها");
+    await same("خيلي ها", "خیلی‌ها");
+    await same("رفت.\n  آمد");
+    // no space between two words touched; a ZWNJ next to a space is left
+    for (const t of ["کتاب  خوب", "می \u200cخواهم"]) await same(t);
+    // a long run of marks with no space, done in one call
+    await same("رفت.".repeat(60), Array(60).fill("رفت.").join(" "));
+    // nothing apart is joined: a ZWNJ after a letter that does not join stays («و‌معلوم»), so does one by a ZWJ
+    for (const t of ["و‌معلوم در‌فصول", "ﻣﯽ‌ﮐﻨﺪ", "می\u200d\u200cکند"]) await same(t);
+    // no mark is changed: dashes, dot runs, Latin marks, a mirrored pair, «ﷲ»
+    for (const t of ["رفت - آمد", "گفت ... بود.......... ۱۲", "»هالی« آمد", "الحمدﷲ"]) await same(t);
+    // only spaces by marks moved, all in one call; a ZWNJ before «است» may become a space
+    await same("می کند .می رود .می آید .", "می‌کند. می‌رود. می‌آید.");
+    await same("الف ،ب ،ج ،د ،ه", "الف، ب، ج، د، ه");
+    await same("رفته‌است", "رفته است");
+    await same("كتاب يك", "کتاب یک");
 });
 
 test("1.14.1: a guess never rides on a certain fix's card, and no rule reads a word's piece as a word", async () => {

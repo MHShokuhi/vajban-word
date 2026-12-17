@@ -403,6 +403,7 @@
   .foot { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: center; }
   .foot a { text-decoration: none; font-weight: 450; }
   .foot .ver { font-size: 0.85rem; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
   .foot-end { display: inline-flex; gap: 4px; align-items: center; }
   .foot .reports-panel { flex-basis: 100%; }
 
@@ -505,7 +506,12 @@
   </main>
 
   <footer class="foot">
-    <a href="/about">دربارۀ واج‌بان، منابع و مجوزها</a>
+    <nav class="foot-links" aria-label="پیوندهای واج‌بان">
+      <a href="/about">دربارۀ واج‌بان</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/privacy">حریم خصوصی</a>
+      <a href="/terms">شرایط استفاده</a>
+    </nav>
     <span class="foot-end">
       <span class="ver">نسخۀ {{VERSION}}</span>
       <button type="button" class="icon-btn icon-btn-small" id="theme" title="حالت تیره/روشن" aria-label="حالت تیره/روشن"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg></button>
