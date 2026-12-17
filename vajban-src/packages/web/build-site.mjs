@@ -89,6 +89,13 @@ function writePage(src, out, { description, url }) {
 <meta property="og:description" content="${description}">
 <meta property="og:url" content="${url}">
 <meta property="og:locale" content="fa_IR">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="واج‌بان">
+<meta property="og:image" content="https://vajban.com/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="واج‌بان، نگهبان سخن">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f5f2e8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1a1c15" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-title" content="واج‌بان">
@@ -96,7 +103,8 @@ function writePage(src, out, { description, url }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="${url}">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%235f6549'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle' fill='%23f5f2e8' font-family='Tahoma'%3E%D9%88%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>html,body{margin:0}</style>
 `;
     writeFileSync(here(out), head + page + "\n</html>\n");
@@ -111,16 +119,20 @@ writePage("./about.html", "./dist/about.html", {
     url: "https://vajban.com/about"
 });
 writePage("./privacy.html", "./dist/privacy.html", {
-    description: "حریم خصوصی افزونۀ واج‌بان برای گوگل داکس: متن سند در مرورگر شما بررسی می‌شود و به جایی فرستاده نمی‌شود.",
+    description: "حریم خصوصی واج‌بان و افزونۀ آن برای گوگل داکس™: متن شما در مرورگر خودتان بررسی می‌شود و به جایی فرستاده نمی‌شود.",
     url: "https://vajban.com/privacy"
 });
 writePage("./terms.html", "./dist/terms.html", {
-    description: "شرایط استفاده از واج‌بان و افزونۀ آن برای گوگل داکس.",
+    description: "شرایط استفاده از واج‌بان و افزونۀ آن برای گوگل داکس™.",
     url: "https://vajban.com/terms"
 });
+writePage("./support.html", "./dist/support.html", {
+    description: "پشتیبانی واج‌بان: تماس، گزارش ایراد و راهنمای افزونۀ گوگل داکس™.",
+    url: "https://vajban.com/support"
+});
 // the home-screen app (1.5.2): its name is «واج‌بان», not the page title; icons rendered from
-// «و» in Vazirmatn (OFL) on the site's colours (assets/*.png)
-for (const f of ["apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png"]) copyFileSync(here(`./assets/${f}`), here(`./dist/${f}`));
+// «و» in Vazirmatn (OFL) on the site's colours (assets/*.png); since 1.24.2 the owner's icon.svg (favicon, home-screen icons) and logo (og-image.png)
+for (const f of ["apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "favicon.ico", "favicon.svg", "og-image.png"]) copyFileSync(here(`./assets/${f}`), here(`./dist/${f}`));
 writeFileSync(
     here("./dist/manifest.webmanifest"),
     JSON.stringify(
@@ -133,7 +145,7 @@ writeFileSync(
             start_url: "/",
             scope: "/",
             display: "standalone",
-            theme_color: "#5f6549",
+            theme_color: "#484c36",
             background_color: "#f5f2e8",
             icons: [
                 { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },

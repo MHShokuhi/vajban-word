@@ -58,6 +58,8 @@
   .books .who { color: var(--muted); }
   .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
   .foot a { text-decoration: none; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .foot-links a[aria-current] { color: var(--muted); }
   /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
   .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
   .link-card {
@@ -188,6 +190,12 @@
 
   <div class="foot">
     <a href="/">→ بازگشت به واج‌بان</a>
+    <nav class="foot-links" aria-label="پیوندهای واج‌بان">
+      <a href="/about" aria-current="page">دربارۀ واج‌بان</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/privacy">حریم خصوصی</a>
+      <a href="/terms">شرایط استفاده</a>
+    </nav>
     <span>نسخۀ {{VERSION}}</span>
   </div>
 </div>

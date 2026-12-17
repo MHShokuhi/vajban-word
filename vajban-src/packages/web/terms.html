@@ -58,6 +58,8 @@
   .books .who { color: var(--muted); }
   .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
   .foot a { text-decoration: none; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .foot-links a[aria-current] { color: var(--muted); }
   /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
   .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
   .link-card {
@@ -72,11 +74,13 @@
   .link-desc { color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
   .link-url { direction: ltr; text-align: right; font-size: 0.8rem; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
   @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } .link-card:hover { transform: none; } }
+  /* 1.24.3: code in the page's own face (the browser's monospace clashed with Kahroba) */
+  code { font: inherit; }
 </style>
 <div class="wrap">
   <a class="back" href="/">→ بازگشت به واج‌بان</a>
   <h1>شرایط استفاده</h1>
-  <p class="motto">افزونۀ واج‌بان برای گوگل داکس</p>
+  <p class="motto">سایت واج‌بان و افزونۀ آن برای گوگل داکس™</p>
 
   <main class="sheet">
     <section>
@@ -95,10 +99,18 @@
         <li>Vajban is provided &quot;as is&quot;, without warranty of any kind.</li>
       </ul>
     </section>
+    <p class="acc-ver" style="margin: 14px 0 0">گوگل داکس™ نشان تجاری شرکت گوگل است.</p>
+    <p class="acc-ver" lang="en" dir="ltr">Google Docs™ is a trademark of Google LLC.</p>
   </main>
 
   <div class="foot">
     <a href="/">→ بازگشت به واج‌بان</a>
+    <nav class="foot-links" aria-label="پیوندهای واج‌بان">
+      <a href="/about">دربارۀ واج‌بان</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/privacy">حریم خصوصی</a>
+      <a href="/terms" aria-current="page">شرایط استفاده</a>
+    </nav>
     <span>نسخۀ {{VERSION}}</span>
   </div>
 </div>

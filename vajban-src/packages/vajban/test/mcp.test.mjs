@@ -40,7 +40,18 @@ for (const args of [[dist("mcp.cjs")], [dist("cli.cjs"), "mcp"]]) {
         s.notify("notifications/initialized");
 
         const list = await s.call("tools/list", {});
-        assert.deepEqual(list.result.tools.map((t) => t.name), ["check_persian_text", "fix_persian_text", "find_ocr_errors"]);
+        assert.deepEqual(list.result.tools.map((t) => t.name), ["check_persian_text", "fix_persian_text", "find_ocr_errors", "fix_ocr_text"]);
+
+        const page = "بعضي ها می كنند .\nاو ميکند و بموجب آن ازارتباط گفت";
+        const pr = await s.call("tools/call", { name: "fix_ocr_text", arguments: { text: page, mode: "print" } });
+        assert.equal(pr.result.structuredContent.text, "بعضی‌ها می‌کنند.\nاو میکند و بموجب آن ازارتباط گفت");
+        const md = await s.call("tools/call", { name: "fix_ocr_text", arguments: { text: page } });
+        assert.match(md.result.structuredContent.text, /از ارتباط/);
+        assert.match(md.result.structuredContent.text, /می‌کند و به‌موجب/);
+        const only = await s.call("tools/call", { name: "fix_ocr_text", arguments: { text: page, mode: "ocr-only" } });
+        assert.match(only.result.structuredContent.text, /^بعضي ها می كنند \.\nاو ميکند و بموجب آن از ارتباط گفت$/);
+        const badMode = await s.call("tools/call", { name: "fix_ocr_text", arguments: { text: page, mode: "x" } });
+        assert.equal(badMode.error.code, -32602);
 
         const ocr = await s.call("tools/call", { name: "find_ocr_errors", arguments: { text: "من شرو ع کردم و بدیوار تکیه دادم.", kinds: ["broken"] } });
         assert.deepEqual(ocr.result.structuredContent.suspects, [

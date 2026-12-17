@@ -1,0 +1,127 @@
+<title>پشتیبانی واج‌بان</title>
+<script>
+  try { document.documentElement.dataset.theme = localStorage.getItem("vajban:theme") || "light"; }
+  catch (e) { document.documentElement.dataset.theme = "light"; }
+</script>
+<style>
+  /* Vazirmatn (OFL), self-hosted since 1.6.16: Google Fonts is filtered or slow in Iran and its stylesheet blocked the first paint */
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/vazirmatn-arabic-400.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 500; font-display: swap; src: url(/fonts/vazirmatn-arabic-500.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 700; font-display: swap; src: url(/fonts/vazirmatn-arabic-700.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
+  @font-face { font-family: "Kahroba"; src: url(kahroba.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+  :root {
+    --bg: #f5f2e8; --paper: #ffffff; --surface-2: #ebe8db; --ink: #2b2e22; --muted: #666a56; --line: #e2dfd0;
+    --accent: #5f6549; --red: rgb(255 92 92 / 0.34); --yellow: rgb(255 214 10 / 0.5); --blue: rgb(70 140 255 / 0.26);
+    --shadow: 0 1px 2px rgb(60 66 45 / .06), 0 8px 24px rgb(60 66 45 / .07);
+    color-scheme: light;
+  }
+  :root[data-theme="dark"] {
+    --bg: #1a1c15; --paper: #23261d; --surface-2: #2c2f25; --ink: #e9e7dc; --muted: #94977f; --line: #34372b;
+    --accent: #b3b996; --red: rgb(255 90 90 / 0.32); --yellow: rgb(255 210 40 / 0.3); --blue: rgb(110 165 255 / 0.3);
+    --shadow: 0 1px 2px rgb(0 0 0 / .3), 0 8px 24px rgb(0 0 0 / .35);
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  *, *::before, *::after { font-variation-settings: "CNTR" 50, "wdth" 100; }
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 350 1.08rem/2 "Kahroba", "Vazirmatn", Tahoma, sans-serif; letter-spacing: -0.01em;
+    direction: rtl; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; padding: 32px max(16px, env(safe-area-inset-right, 0px)) 56px max(16px, env(safe-area-inset-left, 0px)); }
+  .back { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 450; margin-bottom: 18px; }
+  h1 { margin: 0; font-weight: 500; font-size: clamp(1.8rem, 4vw, 2.3rem); line-height: 1.4; }
+  .motto { margin: 0 0 24px; color: var(--muted); font-weight: 450; }
+  .sheet { background: var(--paper); border: 1px solid var(--line); border-radius: 24px; box-shadow: var(--shadow); padding: 8px clamp(18px, 4vw, 36px) 24px; }
+  section + section { border-top: 1px solid var(--line); }
+  section { padding: 18px 0 6px; }
+  h2 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 500; line-height: 1.6; }
+  p { margin: 0 0 12px; }
+  ul { margin: 0 0 12px; padding-inline-start: 1.2em; }
+  h3 { margin: 14px 0 6px; font-size: 1.05rem; font-weight: 500; }
+  .acc-big { font-size: 1.15rem; }
+  .acc-big strong { font-weight: 700; }
+  .acc-ver { color: var(--muted); font-size: 0.9rem; }
+  .acc-table { border-collapse: collapse; width: 100%; max-width: 420px; margin: 4px 0 12px; font-size: 0.95rem; }
+  .acc-table th, .acc-table td { padding: 6px 8px; text-align: right; border-bottom: 1px solid var(--line); }
+  .acc-table th { font-weight: 500; color: var(--muted); }
+  li { margin: 0 0 8px; }
+  li::marker { color: var(--muted); }
+  strong { font-weight: 500; }
+  a { color: var(--accent); }
+  .mark { padding: 0 6px; border-radius: 6px; }
+  .mark-red { background: var(--red); }
+  .mark-yellow { background: var(--yellow); }
+  .mark-blue { background: var(--blue); }
+  .books li { margin-bottom: 12px; }
+  .books .who { color: var(--muted); }
+  .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
+  .foot a { text-decoration: none; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .foot-links a[aria-current] { color: var(--muted); }
+  /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
+  .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
+  .link-card {
+    display: flex; gap: 12px; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--paper); color: var(--ink); text-decoration: none; box-shadow: var(--shadow);
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .link-card:hover, .link-card:focus-visible { transform: translateY(-2px); border-color: var(--accent); outline: none; }
+  .link-icon { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); }
+  .link-body { display: grid; gap: 2px; min-width: 0; }
+  .link-title { font-weight: 700; line-height: 1.6; }
+  .link-desc { color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
+  .link-url { direction: ltr; text-align: right; font-size: 0.8rem; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
+  @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } .link-card:hover { transform: none; } }
+  /* 1.24.3: code in the page's own face (the browser's monospace clashed with Kahroba) */
+  code { font: inherit; }
+</style>
+<div class="wrap">
+  <a class="back" href="/">→ بازگشت به واج‌بان</a>
+  <h1>پشتیبانی</h1>
+  <p class="motto">پرسش، گزارش ایراد و راهنمای افزونۀ گوگل داکس™</p>
+
+  <main class="sheet">
+    <section>
+      <h2>تماس</h2>
+      <p>برای هر پرسش، گزارش ایراد یا پیشنهاد، به این نشانی ایمیل بزنید: <a href="mailto:berahmand@gmail.com">berahmand@gmail.com</a></p>
+      <p>اگر واج‌بان کلمه‌ای را نادرست علامت زده، در سایت روی همان کارت دکمۀ «این پیشنهاد غلط است» را بزنید، یا متن و کلمه را برایمان ایمیل کنید.</p>
+    </section>
+
+    <section>
+      <h2>افزونۀ گوگل داکس™</h2>
+      <ul>
+        <li>برای باز کردن: در گوگل داکس™ از منوی Extensions گزینۀ «واج‌بان | Vajban» و بعد «بررسی متن» را بزنید. ستونی کنار سند باز می‌شود و ایرادها را نشان می‌دهد.</li>
+        <li>با زدن روی کلمۀ هر کارت، همان کلمه در سند انتخاب می‌شود. دکمۀ اصلاح کلمه را در خود سند درست می‌کند و قالب‌بندی متن می‌ماند.</li>
+        <li>اگر ستون خالی ماند یا باز نشد، صفحۀ سند را یک بار دوباره بار کنید و ستون را از منو دوباره باز کنید.</li>
+        <li>متن سند به جایی فرستاده نمی‌شود. بیشتر در <a href="/privacy">حریم خصوصی</a>.</li>
+      </ul>
+    </section>
+
+    <section lang="en" dir="ltr">
+      <h2>Support</h2>
+      <p>For questions, bug reports or suggestions, email <a href="mailto:berahmand@gmail.com">berahmand@gmail.com</a>. If Vajban marked a word wrongly, press <bdi dir="rtl" lang="fa" style="white-space: nowrap">«این پیشنهاد غلط است»</bdi> (“this suggestion is wrong”) on that card on the site, or email us the text and the word.</p>
+      <h3>Google Docs™ add-on</h3>
+      <ul>
+        <li>To open it: in Google Docs™, choose Extensions › <bdi dir="rtl" lang="fa" style="white-space: nowrap">«واج‌بان | Vajban»</bdi> › <bdi dir="rtl" lang="fa" style="white-space: nowrap">«بررسی متن»</bdi> (Check text). A sidebar opens beside the document and lists what it finds.</li>
+        <li>Click a word on a card to select it in the document. A fix button changes the word in place and keeps the text&#39;s formatting.</li>
+        <li>If the sidebar stays empty or does not open, reload the document and open the sidebar again from the menu.</li>
+        <li>Your text is never sent anywhere. See the <a href="/privacy">privacy policy</a> and <a href="/terms">terms of use</a>.</li>
+      </ul>
+    </section>
+    <p class="acc-ver" style="margin: 14px 0 0">گوگل داکس™ نشان تجاری شرکت گوگل است.</p>
+    <p class="acc-ver" lang="en" dir="ltr">Google Docs™ is a trademark of Google LLC.</p>
+  </main>
+
+  <div class="foot">
+    <a href="/">→ بازگشت به واج‌بان</a>
+    <nav class="foot-links" aria-label="پیوندهای واج‌بان">
+      <a href="/about">دربارۀ واج‌بان</a>
+      <a href="/support" aria-current="page">پشتیبانی</a>
+      <a href="/privacy">حریم خصوصی</a>
+      <a href="/terms">شرایط استفاده</a>
+    </nav>
+    <span>نسخۀ {{VERSION}}</span>
+  </div>
+</div>

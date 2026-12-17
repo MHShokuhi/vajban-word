@@ -58,6 +58,8 @@
   .books .who { color: var(--muted); }
   .foot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-top: 22px; color: var(--muted); font-size: 0.9rem; }
   .foot a { text-decoration: none; }
+  .foot-links { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+  .foot-links a[aria-current] { color: var(--muted); }
   /* 1.8.1: «پیوندها», the places vajban lives besides this site, as cards */
   .links { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; margin: 14px 0 8px; }
   .link-card {
@@ -72,14 +74,25 @@
   .link-desc { color: var(--muted); font-size: 0.88rem; line-height: 1.7; }
   .link-url { direction: ltr; text-align: right; font-size: 0.8rem; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
   @media (prefers-reduced-motion: reduce) { .link-card { transition: none; } .link-card:hover { transform: none; } }
+  /* 1.24.3: code in the page's own face (the browser's monospace clashed with Kahroba) */
+  code { font: inherit; }
 </style>
 <div class="wrap">
   <a class="back" href="/">→ بازگشت به واج‌بان</a>
   <h1>حریم خصوصی</h1>
-  <p class="motto">افزونۀ واج‌بان برای گوگل داکس</p>
+  <p class="motto">سایت واج‌بان و افزونۀ آن برای گوگل داکس™</p>
 
   <main class="sheet">
     <section>
+      <h2>سایت vajban.com</h2>
+      <ul>
+        <li>همۀ بررسی‌ها در همین مرورگر انجام می‌شود و متنی که در سایت می‌نویسید به هیچ سروری فرستاده نمی‌شود.</li>
+        <li>فقط اگر روی کارتی «این پیشنهاد غلط است» را بزنید و تأیید کنید، همان جمله و توضیح شما بی‌نام برای سازنده فرستاده می‌شود تا واج‌بان بهتر شود.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>افزونۀ گوگل داکس™</h2>
       <ul>
         <li>افزونۀ واج‌بان فقط به همان سندی دسترسی دارد که آن را در آن باز کرده‌اید، نه به سندها و پرونده‌های دیگر شما.</li>
         <li>متن سند در مرورگر خود شما بررسی می‌شود. این متن به سرور واج‌بان یا هیچ جای دیگری فرستاده نمی‌شود و جایی ذخیره نمی‌شود.</li>
@@ -92,6 +105,12 @@
 
     <section lang="en" dir="ltr">
       <h2>Privacy policy</h2>
+      <h3>The vajban.com website</h3>
+      <ul>
+        <li>All checking happens in your browser; the text you type on the site is never sent to any server.</li>
+        <li>Only if you press “this suggestion is wrong” on a card and confirm, that sentence and your comment are sent anonymously to the developer to improve Vajban.</li>
+      </ul>
+      <h3>The Google Docs™ add-on</h3>
       <ul>
         <li>The Vajban add-on can access only the document you open it in (scope <code>documents.currentonly</code>), not your other documents or files.</li>
         <li>The document&#39;s text is checked in your own browser. It is never sent to Vajban&#39;s server or anywhere else, and it is not stored.</li>
@@ -101,10 +120,18 @@
         <li>Contact: <a href="mailto:berahmand@gmail.com">berahmand@gmail.com</a></li>
       </ul>
     </section>
+    <p class="acc-ver" style="margin: 14px 0 0">گوگل داکس™ نشان تجاری شرکت گوگل است.</p>
+    <p class="acc-ver" lang="en" dir="ltr">Google Docs™ is a trademark of Google LLC.</p>
   </main>
 
   <div class="foot">
     <a href="/">→ بازگشت به واج‌بان</a>
+    <nav class="foot-links" aria-label="پیوندهای واج‌بان">
+      <a href="/about">دربارۀ واج‌بان</a>
+      <a href="/support">پشتیبانی</a>
+      <a href="/privacy" aria-current="page">حریم خصوصی</a>
+      <a href="/terms">شرایط استفاده</a>
+    </nav>
     <span>نسخۀ {{VERSION}}</span>
   </div>
 </div>

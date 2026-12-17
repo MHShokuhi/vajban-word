@@ -128,6 +128,7 @@ npx vajban --ocr --fix book.txt                 # اصلاح مطمئن‌ها �
 npx vajban --ocr --fix --level auto book.txt    # فقط اصلاح‌های خودکارِ املا، نه همهٔ غلط‌های قطعی
 npx vajban --ocr --fix --stdout book.txt > book.fixed.txt
 npx vajban --ocr --fix --keep-spelling book.txt # فقط غلط‌های OCR؛ املای چاپ دست نمی‌خورد
+npx vajban --ocr --fix --keep-print book.txt    # کتاب قدیمی همان‌طور که چاپ شده؛ فقط فاصله‌هایی که ظاهر کلمه را عوض نمی‌کنند
 ```
 
 ```text
@@ -169,6 +170,8 @@ book.txt
 
 **بعد از آن، املا** (از ۱.۱۴.۰): همان کاری که «درست‌کن» سایت می‌کند، بی قاعده‌های ویرایش زبانی (سبکِ کتاب مال خودش است): اصلاح‌های خودکار (فاصلهٔ پیش و پس از نشانه‌ها، «میخواستم» ← «می‌خواستم»، نیم‌فاصله‌های بی‌جا، «ي/ك» عربی، «اصلا» ← «اصلاً») و همهٔ غلط‌های قطعی (قرمز) دستور خط و فرهنگ املایی («اطاق» ← «اتاق»، «آنرا» ← «آن را»، «همینکه» ← «همین‌که»، «بی اختیار» ← «بی‌اختیار»). هیچ‌وقت کارت زرد یا آبی، یا کارتی را که دو جواب دارد، اعمال نمی‌کند. «ب» و «را»ی چسبیدهٔ کتاب‌های قدیم هم جدا می‌شود («بدیوار» ← «به دیوار»، «اورا» ← «او را»)، مگر کلمه‌ای که قاعده‌ها خودشان شکل دیگری برایش دارند («بزحمت» ← «به‌زحمت») یا فعل است («بچکانم»). روی همان کتاب: ۳۰۶۷ اصلاح خودکار و ۵۹۲ اصلاح قطعی، و ۹۳ «ب» و «را»ی جداشده. همه را نوع‌به‌نوع نگاه کردیم؛ حدود ۲۰ اصلاحِ غلطی را که پیدا شد در خود قاعده‌ها درست کردیم (در سایت هم همین‌ها غلط بودند: «دندان‌های» ← «دندانه‌ای»، «بدیوار» ← «بدی‌وار»، «گم شده است» ← «گم‌شده است»، «رانمی‌کنند» ← «رانمی کنند»…). جدا کردنی که مرحلهٔ املا دوباره می‌چسباند («پس‌از» ← «پس از» ← «پس‌از») انجام نمی‌شود، پس دو مرحله با هم دعوا نمی‌کنند. فقط اصلاح‌های خودکار: `--level auto` (در کد `spelling: "auto"`)؛ نگه داشتنِ املای خودِ چاپ و درست کردنِ فقط غلط‌های OCR: `--keep-spelling` (در کد `spelling: false`).
 
+**کتاب قدیمی، همان‌طور که چاپ شده** (از ۱.۲۵.۰): `--keep-print` (در کد `spelling: "print"`). «درست‌کن» کتاب قدیمی را امروزی می‌کند («بموجب» ← «به موجب»، «میکند» ← «می‌کند»، «هٔ» ← «ۀ»). این حالت چیزی را که خواننده می‌بیند عوض نمی‌کند: فقط فاصلهٔ «می»، «ها»، «است»، «بی» و «تر» وقتی ظاهر کلمه همان بماند (فاصله نیم‌فاصله شود یا نیم‌فاصله فاصله: «می کند» ← «می‌کند»، «خانه ها» ← «خانه‌ها»؛ «میکند» و «و‌معلوم» می‌مانند)، فاصلهٔ کنار نشانه‌ها («است .» ← «است.»؛ خودِ نشانه عوض نمی‌شود) و «ي/ك/ى» عربی. هیچ حرف، همزه، کسرهٔ اضافه، چسبیدگی یا جدانویسیِ چاپ دست نمی‌خورد، و هیچ جدا کردنِ OCR هم انجام نمی‌شود مگر با `--kinds` یا `--loose`. سنجش: ۵۵ کتاب ویکی‌نبشته، متن خام اسکن در برابر برگهٔ بازبینی‌شده که از چاپ پیروی می‌کند: «درست‌کن» متن را ۱۶٪ از چاپ دورتر می‌کرد؛ این حالت آن را تقریباً همان‌قدر نزدیک نگه می‌دارد که متن خام بود.
+
 پس متن خیلی بهتر می‌شود، ولی بی‌نقص نه. توصیه‌ها:
 
 - متن خام OCR را نگه دارید و نتیجه را جدا ذخیره و منتشر کنید.
@@ -206,11 +209,17 @@ const { text, applied, spelling, skipped } = await ocrFix(page); // با احت�
 
 در Claude Code: `claude mcp add vajban -- npx -y vajban mcp`
 
-سه ابزار می‌دهد:
+چهار ابزار می‌دهد:
 
 - `check_persian_text`: همهٔ ایرادها با رنگ (قرمز، زرد، آبی)، توضیح فارسی، منبع کتاب و پیشنهاد اصلاح؛
 - `fix_persian_text`: متن اصلاح‌شده، مثل «درست‌کن» سایت (فقط اصلاح‌های قطعی)، با فهرست تغییرها؛
-- `find_ocr_errors`: برای متن OCR، فقط کلمه‌های مشکوک با متن اطرافشان، تا مدل فقط همان‌ها را اصلاح کند.
+- `find_ocr_errors`: برای متن OCR، فقط کلمه‌های مشکوک با متن اطرافشان، تا مدل فقط همان‌ها را اصلاح کند؛
+- `fix_ocr_text` (از ۱.۲۵.۰): متن OCR را اصلاح می‌کند و کلمه‌های مشکوکِ مانده را برمی‌گرداند. حالت (`mode`) را مدل از روی کاربرد متن انتخاب می‌کند:
+  - `print`: کتاب قدیمی همان‌طور که چاپ شده (نسخهٔ دیجیتال، بایگانی، نقل‌قول)؛ هیچ‌چیزِ دیدنی عوض نمی‌شود: فقط فاصلهٔ «می/ها/است/بی/تر» وقتی ظاهر کلمه بماند، فاصلهٔ کنار نشانه‌ها و «ي/ك» عربی؛
+  - `certain` (پیش‌فرض): نسخهٔ امروزی؛ جدا کردن‌های مطمئن OCR و همهٔ اصلاح‌های قطعی «درست‌کن» بی ویرایش زبانی («میکند» ← «می‌کند»، «بدیوار» ← «به دیوار»)؛
+  - `auto`: جدا کردن‌های مطمئن OCR و فقط اصلاح‌های خودکار تایپی؛
+  - `ocr-only`: فقط جدا کردن‌های مطمئن OCR؛ املا دست نمی‌خورد.
+  هیچ حالتی حرفِ غلط‌خوانده («خسودم») را عوض نمی‌کند؛ این‌ها در فهرست مانده‌ها می‌آیند تا مدل در متن بسنجد.
 
 ## تنظیم‌ها
 
@@ -314,15 +323,18 @@ cat notes.txt | npx vajban --json    # stdin, JSON output
 
 For OCR text (a scanned book): `npx vajban --ocr book.txt` changes nothing and lists only the words no part of the checker accounts for, and known words likelier two run together, each with its kind (`broken`: cut by a space; `joined`: words run together, or a space printed as a ZWNJ; `letters`: letters OCR confuses, an «س» too many, a last letter lost; `old`: «ب» or words joined as old books print them; `unknown`: nothing found), guesses for what it may be, and the words around it, so only those need a strong model. `--json` for the list as data, `--kinds <list>` to keep some kinds; in code, `await ocr(text)`. Correcting OCR text with `--fix` makes it worse: the rules trust the words.
 
-For a pipeline that OCRs books and publishes them, `npx vajban --ocr --fix book.txt` (in code, `await ocrFix(text)`) fixes the sure kinds, `joined` and `broken`, carefully: a word's guess goes in only if it is its only one, moves only spaces and ZWNJs, and sets no two joining letters apart (OCR loses a space where the letters do not join; two joining letters are likelier the printing's spelling or a wrong guess). It lists the rest. On a whole book (25,000 words, against another printing) these fixes were 82% exactly right, 12% half right, 3% wrong and 2% on a sound word, and fixed 52% of the book's OCR errors; `--loose` (`loose: true`) puts in every first guess: 57% fixed, 81% right, 4% wrong. Keep the raw text, publish the result, send what is left to a model or an editor if you can. Then it fixes the spelling as the site's «درست‌کن» does, without the language-editing rules (a book's style is its own): the silent fixes (spaces around punctuation, «میخواستم» → «می‌خواستم», stray ZWNJs, Arabic «ي/ك») and every certain red one of دستور خط and فرهنگ املایی («اطاق» → «اتاق», «آنرا» → «آن را», «همینکه» → «همین‌که»), never a yellow or blue card or a card with two answers; and an old book's joined «ب» and «را» set apart («بدیوار» → «به دیوار», «اورا» → «او را»), except a word the rules write their own way or a verb («بچکانم»). On that book: 3,067 silent fixes, 592 certain ones, 93 «ب»/«را» set apart, all looked through kind by kind; the twenty or so wrong ones found were fixed in the rules themselves (they were wrong on the site too). A split the spelling step would join again («پس‌از») is not made, so the two steps never fight; a third run changes nothing. `--level auto` (`spelling: "auto"`) makes only the silent fixes; `--keep-spelling` (`spelling: false`) keeps the printing's spelling. `--kinds` chooses the kinds (`letters` is less sure; `old` is the old books' spelling, not an error; both only with `--loose`). It all runs locally: no server, vajban.com included.
+For a pipeline that OCRs books and publishes them, `npx vajban --ocr --fix book.txt` (in code, `await ocrFix(text)`) fixes the sure kinds, `joined` and `broken`, carefully: a word's guess goes in only if it is its only one, moves only spaces and ZWNJs, and sets no two joining letters apart (OCR loses a space where the letters do not join; two joining letters are likelier the printing's spelling or a wrong guess). It lists the rest. On a whole book (25,000 words, against another printing) these fixes were 82% exactly right, 12% half right, 3% wrong and 2% on a sound word, and fixed 52% of the book's OCR errors; `--loose` (`loose: true`) puts in every first guess: 57% fixed, 81% right, 4% wrong. Keep the raw text, publish the result, send what is left to a model or an editor if you can. Then it fixes the spelling as the site's «درست‌کن» does, without the language-editing rules (a book's style is its own): the silent fixes (spaces around punctuation, «میخواستم» → «می‌خواستم», stray ZWNJs, Arabic «ي/ك») and every certain red one of دستور خط and فرهنگ املایی («اطاق» → «اتاق», «آنرا» → «آن را», «همینکه» → «همین‌که»), never a yellow or blue card or a card with two answers; and an old book's joined «ب» and «را» set apart («بدیوار» → «به دیوار», «اورا» → «او را»), except a word the rules write their own way or a verb («بچکانم»). On that book: 3,067 silent fixes, 592 certain ones, 93 «ب»/«را» set apart, all looked through kind by kind; the twenty or so wrong ones found were fixed in the rules themselves (they were wrong on the site too). A split the spelling step would join again («پس‌از») is not made, so the two steps never fight; a third run changes nothing. `--level auto` (`spelling: "auto"`) makes only the silent fixes; `--keep-spelling` (`spelling: false`) keeps the printing's spelling. `--keep-print` (`spelling: "print"`, 1.25.0) keeps an old book as it was printed, nothing a reader sees changed: only «می», «ها», «است», «بی», «تر» spacing where the look stays (a space made a ZWNJ or a ZWNJ a space: «می کند» → «می‌کند»; «میکند» stays), spaces next to punctuation (no mark itself changed) and Arabic «ي/ك/ى»; never a letter, hamza, ezafe, join or split of the print's, and no OCR split unless `--kinds` or `--loose` ask for one. On 55 fa.wikisource books (raw scan text against the proofread page, which follows the print) the default spelling took the text 16% further from the print; this leaves it about as near as the raw text. `--kinds` chooses the kinds (`letters` is less sure; `old` is the old books' spelling, not an error; both only with `--loose`). It all runs locally: no server, vajban.com included.
 
-Options: `--fix`, `--stdout`, `--level certain|auto`, `--digits`, `--json`, `--plural <mode>`, `--colloquial`, `--register <r>`, `--no-editing`, `--editing-off <rules>`, `--ocr`, `--ocr --fix`, `--kinds <list>`, `--loose`, `--keep-spelling`, `--level auto` (with `--ocr --fix`), `--color`/`--no-color`, `--version`, `--help`. The exit status is 1 when an error (red) is found (after `--fix`: when one is left), 2 on a usage or file error, else 0. The output puts the position and severity first and each Persian part between left-to-right marks, so terminals with and without bidi support keep it in order.
+Options: `--fix`, `--stdout`, `--level certain|auto`, `--digits`, `--json`, `--plural <mode>`, `--colloquial`, `--register <r>`, `--no-editing`, `--editing-off <rules>`, `--ocr`, `--ocr --fix`, `--kinds <list>`, `--loose`, `--keep-spelling`, `--keep-print`, `--level auto` (with `--ocr --fix`), `--color`/`--no-color`, `--version`, `--help`. The exit status is 1 when an error (red) is found (after `--fix`: when one is left), 2 on a usage or file error, else 0. The output puts the position and severity first and each Persian part between left-to-right marks, so terminals with and without bidi support keep it in order.
 
 ### MCP server
 
-`npx -y vajban mcp` runs a Model Context Protocol server on stdio, with three tools: `check_persian_text` (every issue,
+`npx -y vajban mcp` runs a Model Context Protocol server on stdio, with four tools: `check_persian_text` (every issue,
 with severity, explanation, source and replacements), `fix_persian_text` (the certain fixes, as the site's
-«درست‌کن») and `find_ocr_errors` (for OCR text: only the suspect words, with the words around them). Add it to Claude Desktop, Cursor or VS Code as
+«درست‌کن»), `find_ocr_errors` (for OCR text: only the suspect words, with the words around them) and `fix_ocr_text`
+(1.25.0; OCR text fixed in a `mode` the model picks by what the text is for: `print` keeps an old book as printed,
+nothing a reader sees changed; `certain`, the default, modern spelling as «درست‌کن»; `auto` only the silent typing fixes;
+`ocr-only` no spelling fix. Every mode returns the suspects it left, such as misread letters, for the model to judge). Add it to Claude Desktop, Cursor or VS Code as
 `{ "mcpServers": { "vajban": { "command": "npx", "args": ["-y", "vajban", "mcp"] } } }`, or in Claude Code with
 `claude mcp add vajban -- npx -y vajban mcp`. Everything runs locally.
 

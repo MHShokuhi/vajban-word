@@ -73,7 +73,7 @@ const TOOLS = [
             "run together: «ازارتباط» → «از ارتباط»), letters (letters OCR confuses: «جادوثی» → «جادویی», «خسودم» → «خودم»), " +
             "old («ب» joined as old books print it: «بدیوار»; likely as written), unknown (nothing found: judge from the " +
             "context). The suggestions are guesses: judge each in its context and correct only those. Do not run " +
-            "fix_persian_text on OCR text: its rules trust the words and make OCR text worse. Nothing is changed.",
+            "fix_persian_text on OCR text: its rules trust the words and make OCR text worse; use fix_ocr_text. Nothing is changed.",
         inputSchema: {
             type: "object",
             properties: {
@@ -83,6 +83,45 @@ const TOOLS = [
                     items: { type: "string", enum: ["broken", "joined", "letters", "old", "unknown"] },
                     description: "only these kinds (default: all)"
                 }
+            },
+            required: ["text"]
+        },
+        annotations: { readOnlyHint: true, openWorldHint: false }
+    },
+    {
+        name: "fix_ocr_text",
+        title: "Fix OCR'd Persian text (واج‌بان)",
+        description:
+            "For Persian text from OCR (a scanned book or page): fixes the sure OCR errors, then the spelling in the mode you " +
+            "choose, and returns the fixed text, what changed and the suspects left for you to judge. Pick the mode by what " +
+            "the text is for:\n" +
+            "- print: an old book to be kept exactly as it was printed (a digital edition, an archive, a quotation). Nothing " +
+            "a reader sees changes: only «می/ها/است/بی/تر» spacing where the word keeps its look («می کند» → «می‌کند»; " +
+            "«میکند», «بموجب» stay), spaces next to punctuation («است .» → «است.») and Arabic «ي/ك/ى» → «ی/ک». Never a " +
+            "letter, hamza, ezafe, join or split; no OCR split either unless kinds or loose are given. On 55 fa.wikisource " +
+            "books this kept the text as near the print as the raw scan; the default took it 16% further away.\n" +
+            "- certain (default): a modern reader's edition. The sure OCR splits («ازارتباط» → «از ارتباط»), then every " +
+            "certain fix of vajban.com's «درست‌کن» without language editing: «میکند» → «می‌کند», «اطاق» → «اتاق», " +
+            "«آنرا» → «آن را», old joined «ب»/«را» set apart («بدیوار» → «به دیوار»). Changes the print's spelling.\n" +
+            "- auto: the sure OCR splits and only the silent typing fixes (punctuation spaces, «می», «ها», ZWNJs, «ي/ك»).\n" +
+            "- ocr-only: the sure OCR splits only; the spelling untouched, Arabic «ي/ك» included.\n" +
+            "No mode fixes letters OCR misread («خسودم»): those are in `skipped`; judge each in context (or call " +
+            "find_ocr_errors) and correct them yourself. Do not run fix_persian_text on OCR text.",
+        inputSchema: {
+            type: "object",
+            properties: {
+                text: { type: "string", description: "The OCR text" },
+                mode: {
+                    type: "string",
+                    enum: ["print", "certain", "auto", "ocr-only"],
+                    description: "print: keep the print's look; certain (default): modern spelling; auto: silent fixes only; ocr-only: no spelling fixes"
+                },
+                kinds: {
+                    type: "array",
+                    items: { type: "string", enum: ["broken", "joined", "letters", "old", "unknown"] },
+                    description: "the OCR kinds to fix (default joined and broken; none in print mode)"
+                },
+                loose: { type: "boolean", description: "put in every first guess of the kinds, not only a word's one sure guess (more fixed, less sure)" }
             },
             required: ["text"]
         },
@@ -161,6 +200,21 @@ async function callTool(name: string, a: Args) {
         const head = rows.length ? `${rows.length} کلمهٔ مشکوک:` : "کلمهٔ مشکوکی پیدا نشد.";
         return { content: [{ type: "text", text: [head, ...lines].join("\n") }], structuredContent: { suspects: rows } };
     }
+    if (name === "fix_ocr_text") {
+        const MODES: Record<string, boolean | "print" | "certain" | "auto"> = { print: "print", certain: "certain", auto: "auto", "ocr-only": false };
+        if (a.mode !== undefined && !(String(a.mode) in MODES)) throw { code: -32602, message: "«mode»: print, certain, auto or ocr-only" };
+        const kinds = Array.isArray(a.kinds) && a.kinds.length ? (a.kinds.map(String) as OcrKind[]) : undefined;
+        const r = await vajban.ocrFix(a.text, { spelling: MODES[String(a.mode ?? "certain")], kinds, loose: a.loose === true });
+        const n = r.applied.length + r.spelling.length;
+        const left = r.skipped.length
+            ? `\n\n${r.skipped.length} کلمهٔ مشکوکِ مانده (در متن ورودی؛ در متن خودت بسنج):\n` +
+              r.skipped.map((s, k) => `${k + 1}. [${OCR_LABEL[s.kind]}] «${s.text}»${s.suggestions.length ? ` ← ${s.suggestions.map((x) => `«${x}»`).join(" یا ")}` : ""} — …${contextOf(a.text as string, s.start, s.end)}…`).join("\n")
+            : "";
+        return {
+            content: [{ type: "text", text: `${r.text}\n\n${n ? `${r.applied.length} اصلاح OCR، ${r.spelling.length} اصلاح املا.` : "چیزی عوض نشد."}${left}` }],
+            structuredContent: { text: r.text, applied: r.applied, spelling: r.spelling.map(brief), skipped: r.skipped }
+        };
+    }
     throw { code: -32602, message: `unknown tool: ${name}` };
 }
 
@@ -182,7 +236,8 @@ async function handle(m: { id?: number | string | null; method?: string; params?
                     instructions:
                         "Persian orthography by «دستور خطّ فارسی» (vajban.com). Call fix_persian_text on Persian text before " +
                         "showing it to the user; call check_persian_text to list every issue with its reason. For OCR text " +
-                        "(a scanned book), call find_ocr_errors instead and correct only the words it lists."
+                        "(a scanned book), never fix_persian_text: call fix_ocr_text, mode print to keep an old book as printed or " +
+                        "certain (default) for modern spelling, then judge the suspects it leaves; or find_ocr_errors to only list them."
                 };
                 vajban.ready().catch(() => {}); // load the lexicon while the client finishes its handshake
                 break;

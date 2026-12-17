@@ -20,8 +20,8 @@ The `vajban` npm package is the same engine as vajban.com (Node.js 22+). It runs
   `--plural required-only|recommended|apart`, `--no-editing`.
 
 Apply the fixes, then look at the warnings and suggestions yourself: take the ones that fit the context, and tell
-the user about real doubts. If the `vajban` MCP tools (`fix_persian_text`, `check_persian_text`) are available,
-use them instead of the shell.
+the user about real doubts. If the `vajban` MCP tools (`fix_persian_text`, `check_persian_text`, and for OCR text `fix_ocr_text`,
+`find_ocr_errors`) are available, use them instead of the shell.
 
 ### OCR text (a scanned book or page)
 
@@ -38,7 +38,20 @@ Never run the ordinary `--fix` on raw OCR text: the rules trust the words, and O
   fixes (spaces around punctuation, «می», «ها», stray ZWNJs) and every certain red one («اطاق» → «اتاق»,
   «آنرا» → «آن را»), and an old book's joined «ب»/«را» («بدیوار» → «به دیوار»). No ordinary `--fix` needed after
   it. `--level auto` (`spelling: "auto"`) makes only the automatic fixes; `--keep-spelling` (`spelling: false`)
-  keeps the printing's spelling.
+  keeps the printing's spelling. For an old book to be kept as printed, use `--keep-print` (`spelling: "print"`):
+  only spacing that keeps each word's look («می کند» → «می‌کند»; «میکند»، «بموجب» stay), spaces by punctuation and
+  Arabic «ي/ك»; no letter, hamza, ezafe, join or split changed.
+- Which mode (MCP `fix_ocr_text` `mode`; CLI flag; `ocrFix` `spelling`):
+
+  | The text is for | mode | CLI | `spelling` |
+  |---|---|---|---|
+  | an old book kept as printed (digital edition, archive, quotation) | `print` | `--keep-print` | `"print"` |
+  | a modern reader (new edition, web page) | `certain` (default) | (none) | `"certain"` |
+  | light cleanup, spelling mostly kept | `auto` | `--level auto` | `"auto"` |
+  | only OCR's errors, spelling untouched | `ocr-only` | `--keep-spelling` | `false` |
+
+  If the user did not say, ask whether the book should stay as printed; when unsure, `print` changes the least.
+  No mode fixes misread letters («خسودم» → «خودم»): they are returned as `skipped`; judge each in context.
 
 ## 2. Without a shell: the main rules (follow them yourself)
 
