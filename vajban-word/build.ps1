@@ -165,6 +165,72 @@ if (-not $SkipWeb) {
         Write-Warning 'hover patch anchor not found (upstream changed); building unpatched'
     }
 
+    # Word pane: a text pulled from Word is a load, not typing, so the page must
+    # not run its automatic fixes over it; and a bracket-spacing fix is skipped
+    # when the bracket has no pair in logical order (RTL stores «]متن[», the
+    # display mirrors it). Patching keeps vajban-src syncable; restored below.
+    function Set-AppPatch([string]$patchAnchor, [string]$patchReplacement, [string]$what) {
+        $text = [IO.File]::ReadAllText($appTs)
+        $normalized = $text.Replace("`r`n", "`n")
+        if (-not $normalized.Contains($patchAnchor)) {
+            if ($env:VAJBAN_STRICT_PATCH -eq '1' -or $env:GITHUB_ACTIONS -eq 'true') {
+                throw "$what patch anchor not found in vajban-src app.ts (upstream changed); update build.ps1 or upstream the fix"
+            }
+            Write-Warning "$what patch anchor not found (upstream changed); building unpatched"
+            return
+        }
+        $patched = $normalized.Replace($patchAnchor, $patchReplacement)
+        if ($text.Contains("`r`n")) { $patched = $patched.Replace("`n", "`r`n") }
+        [IO.File]::WriteAllText($appTs, $patched, $utf8)
+        Write-Host "patched: $what"
+    }
+    $typeAnchor = '    const type = (ev as InputEvent).inputType ?? "";'
+    $typeReplacement = @(
+        '    const external = (ev as InputEvent & { vjbExternal?: boolean }).vjbExternal === true;',
+        '    const type = (ev as InputEvent).inputType ?? "";'
+    ) -join "`n"
+    Set-AppPatch $typeAnchor $typeReplacement 'external Word load'
+    $autoAnchor = '        pendingAuto = pasted || pendingAuto === "all" ? "all" : "typing";'
+    $autoReplacement = '        pendingAuto = external ? "none" : pasted || pendingAuto === "all" ? "all" : "typing";'
+    Set-AppPatch $autoAnchor $autoReplacement 'no auto-fix on external Word load'
+    $pickAnchor = @(
+        '/** The automatic fixes to make now: not declined, not at the caret, not overlapping; right to left. */',
+        'function pickAuto(msgs: Msg[], text: string, guard: [number, number] | null): Msg[] {'
+    ) -join "`n"
+    $pickReplacement = @(
+        '/**',
+        ' * A bracket-spacing fix on a bracket with no pair in logical order: RTL text can store',
+        ' * «]متن[» (the display mirrors it), and moving the space then puts it on the wrong side.',
+        ' */',
+        'function reversedBracket(m: Msg, text: string): boolean {',
+        '    if (m.ruleId !== "punctuation" || !m.fix || !/^داخل پرانتز و گیومه/.test(m.message)) return false;',
+        '    const [s, e] = m.fix.range;',
+        '    const at = text.slice(s, e).search(/[[\](){}]/);',
+        '    if (at < 0) return false;',
+        '    const i = s + at;',
+        '    const open = "([{";',
+        '    const close = ")]}";',
+        '    const stack: number[] = [];',
+        '    for (let k = 0; k < text.length; k++) {',
+        '        const c = text[k];',
+        '        if (open.indexOf(c) >= 0) stack.push(k);',
+        '        else if (close.indexOf(c) >= 0 && stack.length) {',
+        '            const o = stack[stack.length - 1];',
+        '            if (open.indexOf(text[o]) !== close.indexOf(c)) continue;',
+        '            stack.pop();',
+        '            if (k === i || o === i) return false;',
+        '        }',
+        '    }',
+        '    return true;',
+        '}',
+        '/** The automatic fixes to make now: not declined, not at the caret, not overlapping; right to left. */',
+        'function pickAuto(msgs: Msg[], text: string, guard: [number, number] | null): Msg[] {'
+    ) -join "`n"
+    Set-AppPatch $pickAnchor $pickReplacement 'reversed RTL bracket fix'
+    $filterAnchor = '        .filter((m) => isAuto(m, text) && !(guard && touches(m.fix!.range, guard)) && !declined.has(autoKey(m, text)))'
+    $filterReplacement = '        .filter((m) => isAuto(m, text) && !reversedBracket(m, text) && !(guard && touches(m.fix!.range, guard)) && !declined.has(autoKey(m, text)))'
+    Set-AppPatch $filterAnchor $filterReplacement 'skip reversed RTL bracket auto-fix'
+
     Write-Host 'building the web UI ...'
     Push-Location $RepoRoot
     try {
@@ -483,6 +549,16 @@ if ($Test) {
         # a skip is only acceptable on a developer machine: CI must run the test
         if ($env:GITHUB_ACTIONS -eq 'true') { throw 'the bridge test cannot run: vajban-src\node_modules\jsdom is missing (run npm ci in vajban-src)' }
         Write-Warning 'skipping the bridge test: vajban-src\node_modules is missing (run npm ci there)'
+    }
+
+    Write-Host 'testing the Word import (no auto-fix on a pull) ...'
+    if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
+        node (Join-Path $here 'tests\import-test.cjs') $RepoRoot
+        if ($LASTEXITCODE -ne 0) { throw 'the import test failed' }
+    }
+    else {
+        if ($env:GITHUB_ACTIONS -eq 'true') { throw 'the import test cannot run: vajban-src\node_modules\jsdom is missing (run npm ci in vajban-src)' }
+        Write-Warning 'skipping the import test: vajban-src\node_modules is missing (run npm ci there)'
     }
 
     Write-Host 'testing the release version comparison ...'

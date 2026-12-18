@@ -84,6 +84,11 @@ never included in the release package.
 If the document changes after the text was pulled, applying refuses and asks
 you to pull again - it never overwrites unseen edits.
 
+Digits may *look* Persian in Word (۱۹۵۴) while the text is Latin (1954): Word's
+own numeral display setting (File → Options → Advanced → Show document content →
+Numeral) changes the glyphs on screen only. The add-in never converts Latin
+digits on import; the underlying text stays `1954`.
+
 ## Checking for a new release (manual only)
 
 Nothing checks by itself. Press «بررسی نسخهٔ تازه» (ribbon or pane settings) and

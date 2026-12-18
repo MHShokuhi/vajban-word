@@ -18,10 +18,16 @@
         if (!b) return;
         b.textContent = t;
         b.classList.toggle("is-empty", t === "");
+        // a pull from Word is a load, not typing: the app must not run its
+        // automatic fixes over the whole document (they would be written back)
         try {
-            b.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: t }));
+            var ev = new InputEvent("input", { bubbles: true, inputType: "insertText", data: t });
+            ev.vjbExternal = true;
+            b.dispatchEvent(ev);
         } catch (e) {
-            b.dispatchEvent(new Event("input", { bubbles: true }));
+            var fallback = new Event("input", { bubbles: true });
+            fallback.vjbExternal = true;
+            b.dispatchEvent(fallback);
         }
     }
 
