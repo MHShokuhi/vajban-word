@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Web.Script.Serialization;
 
 namespace Vajban.WordAddin
@@ -38,7 +39,7 @@ namespace Vajban.WordAddin
         public static string Str(Dictionary<string, object> d, string key)
         {
             object v;
-            if (d != null && d.TryGetValue(key, out v) && v != null) return Convert.ToString(v);
+            if (d != null && d.TryGetValue(key, out v) && v != null) return Convert.ToString(v, CultureInfo.InvariantCulture);
             return "";
         }
 

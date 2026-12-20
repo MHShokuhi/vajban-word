@@ -1,10 +1,11 @@
-<#
+﻿<#
 .SYNOPSIS
     Installs the vajban-word add-in for Word for the current user (no admin rights).
 
 .DESCRIPTION
     Copies the built files to %LOCALAPPDATA%\vajban and registers the COM add-in
-    and its task pane control under HKEY_CURRENT_USER. Close Word first.
+    and its task pane control under HKEY_CURRENT_USER, in both registry views so
+    32- and 64-bit Word both find them. Close Word first.
     Run .\build.ps1 before this the first time.
 #>
 param(
@@ -13,7 +14,10 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+$tmp = $null
 trap {
+    # an early throw (incomplete package, bad zip) must not leave the extraction behind
+    if ($tmp -and (Test-Path $tmp)) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
     Write-Host ''
     Write-Host ('Error: ' + $_) -ForegroundColor Red
     if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }
@@ -21,16 +25,25 @@ trap {
 }
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = Join-Path $env:LOCALAPPDATA 'vajban'
-$tmp = $null
+
+# Shared identifiers and helpers: next to this script in the repository, in
+# app\ inside the release package.
+$modulePath = Join-Path $here 'VajbanCommon.psm1'
+if (-not (Test-Path $modulePath)) { $modulePath = Join-Path $here 'app\VajbanCommon.psm1' }
+if (-not (Test-Path $modulePath)) { throw 'VajbanCommon.psm1 not found next to install.ps1 or in app\; the package is incomplete.' }
+Import-Module $modulePath -Force
 
 # Where the files to install come from: an explicit folder, the local build,
 # or a release zip made locally by package.ps1 (release\vajban-word.zip).
 if (-not $Source) {
     if (Test-Path (Join-Path $here 'dist\Vajban.WordAddin.dll')) { $Source = Join-Path $here 'dist' }
+    elseif (Test-Path (Join-Path $here 'app\dist\Vajban.WordAddin.dll')) { $Source = Join-Path $here 'app\dist' }
     elseif (Test-Path (Join-Path $here 'release\vajban-word.zip')) {
         $tmp = Join-Path $env:TEMP ('vajban-install-' + [guid]::NewGuid().ToString('N'))
         Expand-Archive (Join-Path $here 'release\vajban-word.zip') -DestinationPath $tmp -Force
-        $Source = Join-Path $tmp 'dist'
+        # the package keeps the program files under app\; accept an older flat zip too
+        if (Test-Path (Join-Path $tmp 'app\dist\Vajban.WordAddin.dll')) { $Source = Join-Path $tmp 'app\dist' }
+        else { $Source = Join-Path $tmp 'dist' }
     }
 }
 # the DLL alone is not a package: without the UI Word opens an empty pane
@@ -41,11 +54,6 @@ if (-not (Test-Path (Join-Path $Source 'ui\index.html'))) {
     throw "ui\index.html not found in $Source; the package is incomplete (run build.ps1 again, or download the release package again)."
 }
 $Source = (Resolve-Path $Source).Path
-
-$addinClsid = '{7B0E2A1C-5D3F-4C8A-9E2B-1F4A6C8D0E31}'
-$ctrlClsid = '{9A4D3F27-8B1E-4E6D-8C5A-2D7F0B3E6C92}'
-$addinProgId = 'Vajban.WordAddin'
-$ctrlProgId = 'Vajban.TaskPaneControl'
 
 if (Get-Process WINWORD -ErrorAction SilentlyContinue) {
     throw 'Word is running: close it and run install.ps1 again.'
@@ -65,50 +73,10 @@ foreach ($cfg in "HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\$wv2Gu
 if (-not $wv2) { Write-Warning 'WebView2 runtime not detected: the pane will tell you to install the Evergreen runtime from Microsoft.' }
 
 # ---- Word bitness ----------------------------------------------------------
-# WebView2 host loader must match Word's bitness
-$word = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe' -ErrorAction SilentlyContinue).'(default)'
-if (-not $word) {
-    # 32-bit Office on 64-bit Windows registers under WOW6432Node
-    $word = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\Winword.exe' -ErrorAction SilentlyContinue).'(default)'
-}
-if (-not $word) {
-    foreach ($candidate in 'C:\Program Files\Microsoft Office\Root\Office16\WINWORD.EXE', 'C:\Program Files (x86)\Microsoft Office\Root\Office16\WINWORD.EXE') {
-        if (Test-Path $candidate) { $word = $candidate; break }
-    }
-}
-$is32Bit = $null
-$isArm64 = $false
-if ($word -and (Test-Path $word)) {
-    try {
-        # read only the header: e_lfanew at 0x3C, then the machine word of the PE header
-        $fs = [IO.File]::OpenRead($word)
-        try {
-            $dos = New-Object byte[] 64
-            if ($fs.Read($dos, 0, 64) -lt 64) { throw 'the file is too short' }
-            $pe = [BitConverter]::ToInt32($dos, 0x3C)
-            if ($pe -le 0 -or $pe -gt ($fs.Length - 6)) { throw "invalid PE offset $pe" }
-            $fs.Position = $pe
-            $header = New-Object byte[] 6
-            if ($fs.Read($header, 0, 6) -lt 6) { throw 'the PE header is truncated' }
-            $machine = [BitConverter]::ToUInt16($header, 4)
-            $is32Bit = ($machine -eq 0x14c)
-            $isArm64 = ($machine -eq 0xAA64)
-        }
-        finally { $fs.Dispose() }
-    }
-    catch {
-        Write-Warning "could not read the header of ${word}: $($_.Exception.Message); asking the Office installer instead"
-        $is32Bit = $null
-        $isArm64 = $false
-    }
-}
-if ($null -eq $is32Bit) {
-    # no usable WINWORD.EXE: ask the ClickToRun installer (both registry views)
-    foreach ($cfg in 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Office\ClickToRun\Configuration') {
-        $platform = (Get-ItemProperty $cfg -ErrorAction SilentlyContinue).Platform
-        if ($platform) { $is32Bit = ($platform -eq 'x86'); $isArm64 = ($platform -eq 'ARM64'); break }
-    }
-}
+# The WebView2 host loader must match Word's bitness.
+$wordInfo = Get-WordBitness
+$is32Bit = $wordInfo.Is32Bit
+$isArm64 = $wordInfo.IsArm64
 
 # ---- files: copy to a staging folder, then swap with rollback ----------------
 # The old files are never purged before the new ones exist: a failed copy or a
@@ -141,7 +109,7 @@ try {
             Copy-Item (Join-Path $stage 'WebView2Loader.x86.dll') (Join-Path $stage 'WebView2Loader.dll') -Force
             Write-Host '32-bit Word: using the x86 WebView2 loader.'
         }
-        else { Write-Warning '32-bit Word, but the package has no x86 WebView2 loader: the pane may not load.' }
+        else { throw '32-bit Word needs the x86 WebView2 loader, but this package has none (WebView2Loader.x86.dll). Rebuild it with build.ps1, or use 64-bit Office.' }
     }
     elseif ($isArm64) {
         # the x64 loader cannot load into an ARM64 Word process: never fall back to it silently
@@ -189,30 +157,58 @@ catch {
 finally {
     if ($stage -and (Test-Path $stage)) { Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue }
     if ($backup -and (Test-Path $backup) -and -not $keepBackup) { Remove-Item $backup -Recurse -Force -ErrorAction SilentlyContinue }
-    if ($tmp) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($tmp -and (Test-Path $tmp)) { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-# Files expanded from a downloaded zip carry Mark-of-the-Web ("from the internet");
-# the CLR can then refuse to load the assembly. Unblock only the installed program
-# files: the WebView2 profile is user data, not downloaded code.
+# ---- file integrity ----------------------------------------------------------
+# Files expanded from a downloaded zip carry Mark-of-the-Web ("from the
+# internet"). Removing it is only justified when Windows verified the file:
+# a program file is unblocked only if its Authenticode signature is Valid.
+# Nothing in this repository is code-signed, so normally the mark stays - the
+# .NET assembly still loads - and the SHA-256 hashes printed below are what a
+# user compares with the release notes instead.
 $profilePrefix = (Join-Path $target 'webview2') + [IO.Path]::DirectorySeparatorChar
-Get-ChildItem $target -Recurse -File |
-    Where-Object { -not $_.FullName.StartsWith($profilePrefix, [StringComparison]::OrdinalIgnoreCase) } |
-    Unblock-File -ErrorAction SilentlyContinue
+$programFiles = @(Get-ChildItem $target -Recurse -File |
+    Where-Object { -not $_.FullName.StartsWith($profilePrefix, [StringComparison]::OrdinalIgnoreCase) })
+$unblocked = 0
+foreach ($file in $programFiles | Where-Object { $_.Extension -in '.dll', '.exe', '.ps1', '.psm1' }) {
+    if ((Get-AuthenticodeSignature $file.FullName).Status -eq 'Valid') {
+        Unblock-File $file.FullName -ErrorAction SilentlyContinue
+        $unblocked++
+    }
+}
+if ($unblocked -gt 0) { Write-Host "unblocked $unblocked program file(s) with a valid signature" }
+
+Write-Host ''
+Write-Host 'SHA-256 (compare with the release notes):'
+$hashFiles = @()
+$self = $MyInvocation.MyCommand.Path
+if ($self -and (Test-Path $self)) { $hashFiles += Get-Item $self }
+$uninstaller = Join-Path $here 'uninstall.ps1'
+if (Test-Path $uninstaller) { $hashFiles += Get-Item $uninstaller }
+$hashFiles += @($programFiles | Where-Object { $_.Extension -in '.dll', '.ini' })
+foreach ($file in $hashFiles | Sort-Object FullName -Unique) {
+    Write-Host ('  {0}  {1}' -f (Get-FileHash $file.FullName -Algorithm SHA256).Hash.ToLower(), $file.Name)
+}
 
 $dll = Join-Path $target 'Vajban.WordAddin.dll'
 $asm = [Reflection.AssemblyName]::GetAssemblyName($dll)
 $codeBase = ([Uri]$dll).AbsoluteUri
 
 # ---- registry --------------------------------------------------------------
+# A 32-bit Word (Office x86 on 64-bit Windows) reads COM registration from the
+# 32-bit registry view (HKCU\Software\Classes\Wow6432Node), a 64-bit Word from
+# the native view: both must be registered or the add-in only loads in one.
+# Only the Classes subtree is redirected, so the Word\Addins key below is
+# written once.
 function Reg($path, $name, $value, $kind = 'String') {
     if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
     if ($name -eq '') { Set-Item -Path $path -Value $value }
     else { New-ItemProperty -Path $path -Name $name -Value $value -PropertyType $kind -Force | Out-Null }
 }
 
-function RegClsid($clsid, $progId, $className) {
-    $root = "HKCU:\Software\Classes\CLSID\$clsid"
+function RegClsid($classesRoot, $clsid, $progId, $className) {
+    $root = "$classesRoot\CLSID\$clsid"
     Reg $root '' $progId
     Reg $root 'ProgID' $progId
     Reg "$root\InprocServer32" '' 'mscoree.dll'
@@ -221,17 +217,25 @@ function RegClsid($clsid, $progId, $className) {
     Reg "$root\InprocServer32" 'Assembly' $asm.FullName
     Reg "$root\InprocServer32" 'CodeBase' $codeBase
     Reg "$root\InprocServer32" 'RuntimeVersion' 'v4.0.30319'
-    Reg "HKCU:\Software\Classes\$progId\CLSID" '' $clsid
+    Reg "$classesRoot\$progId\CLSID" '' $clsid
 }
 
 Write-Host 'registering ...'
-RegClsid $addinClsid $addinProgId 'Vajban.WordAddin.Connect'
-RegClsid $ctrlClsid $ctrlProgId 'Vajban.WordAddin.TaskPaneControl'
+$addinClsid = Get-VajbanClsid Addin
+$ctrlClsid = Get-VajbanClsid TaskPane
+$addinProgId = Get-VajbanProgId Addin
+$ctrlProgId = Get-VajbanProgId TaskPane
+foreach ($classesRoot in 'HKCU:\Software\Classes', 'HKCU:\Software\Classes\Wow6432Node') {
+    RegClsid $classesRoot $addinClsid $addinProgId 'Vajban.WordAddin.Connect'
+    RegClsid $classesRoot $ctrlClsid $ctrlProgId 'Vajban.WordAddin.TaskPaneControl'
 
-$ctrlRoot = "HKCU:\Software\Classes\CLSID\$ctrlClsid"
-New-Item -Path "$ctrlRoot\Control" -Force | Out-Null
-Reg $ctrlRoot 'MiscStatus' '131473'
-New-Item -Path "$ctrlRoot\Implemented Categories\{40FC6ED4-2438-11CF-A3DB-080036F12502}" -Force | Out-Null
+    $ctrlRoot = "$classesRoot\CLSID\$ctrlClsid"
+    New-Item -Path "$ctrlRoot\Control" -Force | Out-Null
+    # MiscStatus is a subkey whose default value holds the OLEMISC bits
+    New-Item -Path "$ctrlRoot\MiscStatus" -Force | Out-Null
+    Reg "$ctrlRoot\MiscStatus" '' '131473'
+    New-Item -Path "$ctrlRoot\Implemented Categories\{40FC6ED4-2438-11CF-A3DB-080036F12502}" -Force | Out-Null
+}
 
 $addinKey = "HKCU:\Software\Microsoft\Office\Word\Addins\$addinProgId"
 Reg $addinKey 'LoadBehavior' 3 'DWord'
@@ -240,47 +244,9 @@ Reg $addinKey 'Description' 'Persian proofreading for Microsoft Word'
 Reg $addinKey 'CommandLineSafe' 0 'DWord'
 
 # ---- Word's "disabled items" -----------------------------------------------
-# When Word once disabled the add-in (a crash or a slow start), it records it
-# under ...\Word\Resiliency\DisabledItems as a binary blob holding the CLSID.
-# The entry survives a reinstall, so the add-in stays disabled until it is gone.
-function Get-DisabledAddinEntries([string[]]$clsids) {
-    $hits = @()
-    $root = 'HKCU:\Software\Microsoft\Office'
-    if (-not (Test-Path $root)) { return $hits }
-    foreach ($officeKey in Get-ChildItem $root -ErrorAction SilentlyContinue) {
-        $disabledKey = "HKCU:\Software\Microsoft\Office\$($officeKey.PSChildName)\Word\Resiliency\DisabledItems"
-        if (-not (Test-Path $disabledKey)) { continue }
-        $key = Get-Item $disabledKey
-        foreach ($name in $key.GetValueNames()) {
-            # the default value has the name '': Remove-ItemProperty cannot remove it
-            if ([string]::IsNullOrEmpty($name)) { continue }
-            $value = $key.GetValue($name)
-            # the blob is UTF-16LE text; keep printable characters so the CLSID
-            # comparison cannot match across binary garbage
-            $text = if ($value -is [byte[]]) { [Text.Encoding]::Unicode.GetString($value) } else { [string]$value }
-            $text = ($text -replace '[^\x20-\x7E]', ' ')
-            foreach ($clsid in $clsids) {
-                if ($text.IndexOf($clsid, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-                    $hits += [pscustomobject]@{ Key = $disabledKey; Name = $name; Clsid = $clsid }
-                    break
-                }
-            }
-        }
-    }
-    return $hits
-}
-
-foreach ($entry in Get-DisabledAddinEntries @($addinClsid, $ctrlClsid)) {
-    $remove = $true
-    if (-not $NoPause -and -not [Console]::IsInputRedirected) {
-        $answer = Read-Host "Word disabled this add-in earlier (Resiliency entry '$($entry.Name)' for $($entry.Clsid)). Remove it? [Y/n]"
-        $remove = ($answer -notmatch '^(n|no)$')
-    }
-    if ($remove) {
-        Remove-ItemProperty -Path $entry.Key -Name $entry.Name -Force
-        Write-Host "removed the disabled-items entry '$($entry.Name)'"
-    }
-}
+# A Word Resiliency entry survives a reinstall, so the add-in stays disabled
+# until it is removed. The scan lives in VajbanCommon.psm1, shared with uninstall.
+Remove-DisabledAddinEntries -Clsid @($addinClsid, $ctrlClsid) -Prompt -NoPause:$NoPause
 
 Write-Host ''
 Write-Host 'installed. Start Word: a new Farsi tab appears in the ribbon.'

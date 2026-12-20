@@ -53,6 +53,15 @@ static class DiffTest
         Check("الف ج", "الف ب ب ج");        // insertion
         Check("مي‌خواهم بروم", "می‌خواهم بروم");
 
+        // minimality: a small change stays a small hunk, not one whole-text replacement
+        List<DiffHunk> one = Diff.Compute("abc def", "abc def ghi");
+        bool ok = one.Count == 1 && one[0].Start == 7 && one[0].End == 7 && one[0].Text == " ghi";
+        if (!ok) { fails++; Console.WriteLine("FAIL: an appended word is not one insertion hunk"); }
+        one = Diff.Compute("xxx middle yyy", "xxx CHANGED yyy");
+        ok = one.Count == 1 && one[0].Start == 4 && one[0].End == 10 && one[0].Text == "CHANGED";
+        if (!ok) { fails++; Console.WriteLine("FAIL: a replaced word does not give one tight hunk"); }
+        if (Diff.Compute("abc", "abc").Count != 0) { fails++; Console.WriteLine("FAIL: identical text gives hunks"); }
+
         var rnd = new Random(1234);
         // Word text: Persian letters, digits, whitespace, table marks, control
         // chars, a zero-width non-joiner and surrogate halves (emoji).

@@ -20,6 +20,7 @@ namespace Vajban.WordAddin
         static Timer _timer;
         static DateTime _started;
         static int _stage;
+        static int _applyTicks;
         static Word.Document _doc;
         static bool _done;
 
@@ -75,6 +76,15 @@ namespace Vajban.WordAddin
                     "var b=document.getElementById('text');" +
                     "var a=document.getElementById('vjb-apply');" +
                     "if(b&&a&&!a.disabled){b.textContent=" + Json.Serialize(CorrectedText) + ";a.click();}";
+                // The script silently does nothing when the ids are missing (the
+                // upstream editor or the bridge changed): fail clearly instead
+                // of waiting for the timeout.
+                _applyTicks++;
+                if (_applyTicks > 10)
+                {
+                    Fail("the pane did not apply the edit: ids 'text'/'vjb-apply' are missing or the bridge never became ready");
+                    return;
+                }
                 pane.ExecuteScript(script);
             }
         }

@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds the vajban-word add-in for Word: the offline web UI, then the C# assembly.
 
@@ -93,7 +93,11 @@ if (-not $SkipWeb) {
         # newer npm versions skip dependency install scripts; esbuild needs its binary
         if (Test-Path (Join-Path $RepoRoot 'node_modules\esbuild\install.js')) {
             Push-Location $RepoRoot
-            try { node node_modules/esbuild/install.js } finally { Pop-Location }
+            try {
+                node node_modules/esbuild/install.js
+                if ($LASTEXITCODE -ne 0) { throw 'the esbuild install script failed' }
+            }
+            finally { Pop-Location }
         }
     }
     # the licensed Kahroba font may be dropped into ui\fonts: keep it across rebuilds
@@ -101,29 +105,58 @@ if (-not $SkipWeb) {
     $kahrobaBytes = if ($kahroba) { [IO.File]::ReadAllBytes($kahroba.FullName) } else { $null }
 
     # Word pane: the page's hover hit test walks every marked span on every mousemove.
-    # Patch it to a cheap, throttled test in the sources, and restore the file afterwards.
+    # Several small source patches follow (hover test, Word's text load, RTL bracket
+    # fix). They are applied to the vajban-src sources and the file is restored
+    # afterwards: the sources are never left patched, not even on an exception.
     $appTs = Join-Path $RepoRoot 'packages\web\src\app.ts'
-    # A killed build leaves app.ts patched. The backup is written before the patch,
-    # so restore it first: only if app.ts still holds the patched text (a real edit
-    # made after the interrupted build must never be overwritten).
     $appBackup = Join-Path $buildDir 'app.ts.orig'
+    # Every patch below inserts one of these markers. A killed build leaves app.ts
+    # patched; the backup holds the clean text (it is written before the first
+    # patch). Restore only when a marker proves the current file is our patched
+    # output: a real edit made after the interrupted build must never be lost.
+    $patchMarkers = @(
+        '(Word pane: cheap, throttled)',
+        'vjbExternal',
+        'pendingAuto = external ? "none"',
+        'function reversedBracket',
+        '!reversedBracket(m, text)'
+    )
     if (Test-Path $appBackup) {
         $backupText = [IO.File]::ReadAllText($appBackup)
         $currentText = [IO.File]::ReadAllText($appTs)
+        $looksPatched = @($patchMarkers | Where-Object { $currentText.Contains($_) }).Count -gt 0
         if ($currentText -eq $backupText) {
             Remove-Item $appBackup -Force
         }
-        elseif ($currentText.Contains('Word pane: cheap, throttled')) {
+        elseif ($looksPatched) {
             [IO.File]::WriteAllText($appTs, $backupText, $utf8)
             Remove-Item $appBackup -Force
             Write-Host 'restored app.ts from an interrupted build'
         }
         else {
-            Write-Warning "app.ts changed since an interrupted build left $appBackup; keeping the current file"
+            Write-Warning "app.ts differs from the interrupted build's backup but has no patch marker (a real edit?); keeping the current file and dropping $appBackup"
             Remove-Item $appBackup -Force
         }
     }
+    function Set-AppPatch([string]$patchAnchor, [string]$patchReplacement, [string]$what) {
+        $text = [IO.File]::ReadAllText($appTs)
+        $normalized = $text.Replace("`r`n", "`n")
+        if (-not $normalized.Contains($patchAnchor)) {
+            if ($env:VAJBAN_STRICT_PATCH -eq '1' -or $env:GITHUB_ACTIONS -eq 'true') {
+                throw "$what patch anchor not found in vajban-src app.ts (upstream changed); update build.ps1 or upstream the fix"
+            }
+            Write-Warning "$what patch anchor not found (upstream changed); building unpatched"
+            return
+        }
+        $patched = $normalized.Replace($patchAnchor, $patchReplacement)
+        if ($text.Contains("`r`n")) { $patched = $patched.Replace("`n", "`r`n") }
+        [IO.File]::WriteAllText($appTs, $patched, $utf8)
+        Write-Host "patched: $what"
+    }
     $originalApp = [IO.File]::ReadAllText($appTs)
+    # from here on an exception must never leave the sources patched
+    [IO.File]::WriteAllText($appBackup, $originalApp, $utf8)
+    try {
     $normalizedApp = $originalApp.Replace("`r`n", "`n")
     $anchor = @(
         '// a pointer over a marked word says it can be clicked',
@@ -169,21 +202,6 @@ if (-not $SkipWeb) {
     # not run its automatic fixes over it; and a bracket-spacing fix is skipped
     # when the bracket has no pair in logical order (RTL stores «]متن[», the
     # display mirrors it). Patching keeps vajban-src syncable; restored below.
-    function Set-AppPatch([string]$patchAnchor, [string]$patchReplacement, [string]$what) {
-        $text = [IO.File]::ReadAllText($appTs)
-        $normalized = $text.Replace("`r`n", "`n")
-        if (-not $normalized.Contains($patchAnchor)) {
-            if ($env:VAJBAN_STRICT_PATCH -eq '1' -or $env:GITHUB_ACTIONS -eq 'true') {
-                throw "$what patch anchor not found in vajban-src app.ts (upstream changed); update build.ps1 or upstream the fix"
-            }
-            Write-Warning "$what patch anchor not found (upstream changed); building unpatched"
-            return
-        }
-        $patched = $normalized.Replace($patchAnchor, $patchReplacement)
-        if ($text.Contains("`r`n")) { $patched = $patched.Replace("`n", "`r`n") }
-        [IO.File]::WriteAllText($appTs, $patched, $utf8)
-        Write-Host "patched: $what"
-    }
     $typeAnchor = '    const type = (ev as InputEvent).inputType ?? "";'
     $typeReplacement = @(
         '    const external = (ev as InputEvent & { vjbExternal?: boolean }).vjbExternal === true;',
@@ -213,13 +231,12 @@ if (-not $SkipWeb) {
         '    const stack: number[] = [];',
         '    for (let k = 0; k < text.length; k++) {',
         '        const c = text[k];',
-        '        if (open.indexOf(c) >= 0) stack.push(k);',
-        '        else if (close.indexOf(c) >= 0 && stack.length) {',
-        '            const o = stack[stack.length - 1];',
-        '            if (open.indexOf(text[o]) !== close.indexOf(c)) continue;',
-        '            stack.pop();',
-        '            if (k === i || o === i) return false;',
-        '        }',
+        '        if (open.indexOf(c) >= 0) { stack.push(k); continue; }',
+        '        if (close.indexOf(c) < 0) continue;',
+        '        const o = stack.pop();',
+        '        if (o === undefined) continue;',
+        '        if (open.indexOf(text[o]) !== close.indexOf(c)) continue;',
+        '        if (k === i || o === i) return false;',
         '    }',
         '    return true;',
         '}',
@@ -231,18 +248,23 @@ if (-not $SkipWeb) {
     $filterReplacement = '        .filter((m) => isAuto(m, text) && !reversedBracket(m, text) && !(guard && touches(m.fix!.range, guard)) && !declined.has(autoKey(m, text)))'
     Set-AppPatch $filterAnchor $filterReplacement 'skip reversed RTL bracket auto-fix'
 
-    Write-Host 'building the web UI ...'
-    Push-Location $RepoRoot
-    try {
-        npm run build:site -w packages/web
-        if ($LASTEXITCODE -ne 0) { throw 'the web build failed' }
-    } finally {
-        [IO.File]::WriteAllText($appTs, $originalApp, $utf8)
-        if ([IO.File]::ReadAllText($appTs) -ne $originalApp) {
-            Write-Warning "could not restore $appTs; run scripts\sync-upstream.ps1 before committing"
+        Write-Host 'building the web UI ...'
+        Push-Location $RepoRoot
+        try {
+            npm run build:site -w packages/web
+            if ($LASTEXITCODE -ne 0) { throw 'the web build failed' }
         }
-        elseif (Test-Path $appBackup) { Remove-Item $appBackup -Force }
-        Pop-Location
+        finally { Pop-Location }
+    }
+    finally {
+        # restore, then drop the backup only when the restore actually worked
+        try {
+            [IO.File]::WriteAllText($appTs, $originalApp, $utf8)
+            if ([IO.File]::ReadAllText($appTs) -eq $originalApp -and (Test-Path $appBackup)) { Remove-Item $appBackup -Force }
+        }
+        catch {
+            Write-Warning "could not restore $appTs ($($_.Exception.Message)); the original text is in $appBackup - run scripts\sync-upstream.ps1 before committing"
+        }
     }
 
     Get-ChildItem $uiDir -Force | Where-Object { $_.Name -notin 'bridge.js', 'bridge.css' } | Remove-Item -Recurse -Force
@@ -372,11 +394,21 @@ function Copy-SignedFile([string]$source, [string]$destination) {
     Copy-Item $source $destination -Force
 }
 
-$wv2Core = Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'
-$x86Loader = Join-Path $libDir 'WebView2Loader.x86.dll'
+# The marker is "<version>" plus " arm64" when the SDK had an ARM64 loader:
+# that file is copied only if the SDK ships it, so its presence cannot be
+# inferred from the version alone.
 $wv2Marker = Join-Path $libDir 'webview2.version'
-$wv2Installed = if (Test-Path $wv2Marker) { (Get-Content $wv2Marker -Raw).Trim() } else { '' }
-if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader) -or $wv2Installed -ne $webView2Version) {
+$wv2MarkerFields = if (Test-Path $wv2Marker) { @((Get-Content $wv2Marker -Raw).Trim() -split '\s+' | Where-Object { $_ }) } else { @() }
+$wv2Installed = if ($wv2MarkerFields.Count -gt 0) { $wv2MarkerFields[0] } else { '' }
+$wv2Files = @(
+    (Join-Path $libDir 'Microsoft.Web.WebView2.Core.dll'),
+    (Join-Path $libDir 'Microsoft.Web.WebView2.WinForms.dll'),
+    (Join-Path $libDir 'WebView2Loader.dll'),
+    (Join-Path $libDir 'WebView2Loader.x86.dll')
+)
+if ($wv2MarkerFields -contains 'arm64') { $wv2Files += Join-Path $libDir 'WebView2Loader.arm64.dll' }
+$wv2Missing = @($wv2Files | Where-Object { -not (Test-Path $_) })
+if ($wv2Missing.Count -gt 0 -or $wv2Installed -ne $webView2Version) {
     Write-Host "downloading the WebView2 SDK $webView2Version ..."
     $nupkg = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.nupkg"
     $zip = Join-Path $env:TEMP "microsoft.web.webview2.$webView2Version.zip"
@@ -390,9 +422,10 @@ if (-not (Test-Path $wv2Core) -or -not (Test-Path $x86Loader) -or $wv2Installed 
     Copy-SignedFile (Join-Path $sdk 'runtimes\win-x64\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.dll')
     Copy-SignedFile (Join-Path $sdk 'runtimes\win-x86\native\WebView2Loader.dll') (Join-Path $libDir 'WebView2Loader.x86.dll')
     $arm64Loader = Join-Path $sdk 'runtimes\win-arm64\native\WebView2Loader.dll'
-    if (Test-Path $arm64Loader) { Copy-SignedFile $arm64Loader (Join-Path $libDir 'WebView2Loader.arm64.dll') }
+    $arm64Target = Join-Path $libDir 'WebView2Loader.arm64.dll'
+    if (Test-Path $arm64Loader) { Copy-SignedFile $arm64Loader $arm64Target }
     else { Write-Warning 'this WebView2 SDK has no win-arm64 loader; install.ps1 will refuse to install on ARM64 Word (the package would have no WebView2Loader.arm64.dll)' }
-    Set-Content $wv2Marker $webView2Version -Encoding ascii
+    Set-Content $wv2Marker ($webView2Version + $(if (Test-Path $arm64Target) { ' arm64' } else { '' })) -Encoding ascii
 }
 
 # ---- signing key -----------------------------------------------------------
@@ -494,39 +527,154 @@ if (-not $sha) { try { $sha = (git -C $RepoRoot rev-parse HEAD 2>$null) } catch 
 ) | Set-Content (Join-Path $distDir 'version.ini') -Encoding ASCII
 
 # ---- protocol contract -----------------------------------------------------
-# The pane (C#) and the bridge (JS) talk over postMessage with a shared set of
-# message types. Extract them from both sources and fail when either side sends
-# a type the other does not handle (the pane or the bar would silently do nothing).
+# The pane (C#) and the bridge (JS) talk over postMessage. protocol.json is the
+# single table of that protocol: every message type with its direction
+# (js->pane / pane->js) and the payload fields it carries. This check extracts
+# the same information from the sources and fails on any drift:
+#   - a type used in either source but not declared in protocol.json;
+#   - a declared type with no handler branch on the side that receives it;
+#   - a declared field the receiving side never reads or the sending side never
+#     writes (a typo in a field name would silently do nothing at runtime).
+# Extraction is pattern based, so a source that changes shape fails loudly
+# instead of passing an empty check.
 function Test-ProtocolContract {
-    $paneCs = [IO.File]::ReadAllText((Join-Path $srcDir 'TaskPaneControl.cs'))
-    $bridgeJs = [IO.File]::ReadAllText((Join-Path $uiDir 'bridge.js'))
-    $allCs = (Get-ChildItem (Join-Path $srcDir '*.cs') | ForEach-Object { [IO.File]::ReadAllText($_.FullName) }) -join "`n"
+    $protocolPath = Join-Path $here 'protocol.json'
+    if (-not (Test-Path $protocolPath)) { throw "protocol.json is missing: $protocolPath" }
+    try { $protocol = (Get-Content $protocolPath -Raw) | ConvertFrom-Json }
+    catch { throw "could not parse protocol.json: $($_.Exception.Message)" }
+    if (-not $protocol.messages) { throw 'protocol.json has no "messages" array' }
 
+    function Read-ProtocolSource([string]$path) { return ([IO.File]::ReadAllText($path)).Replace("`r`n", "`n") }
+    $paneCs = Read-ProtocolSource (Join-Path $srcDir 'TaskPaneControl.cs')
+    $bridgeJs = Read-ProtocolSource (Join-Path $uiDir 'bridge.js')
+    $allCs = ((Get-ChildItem (Join-Path $srcDir '*.cs') | ForEach-Object { Read-ProtocolSource $_.FullName }) -join "`n")
+
+    # case name -> body (a case runs to the next case), from one switch body
+    function Get-CaseBodies([string]$switchBody, [string]$label) {
+        $cases = @{}
+        $caseMatches = [regex]::Matches($switchBody, '(?m)^\s*case\s+"([^"]+)"\s*:')
+        if ($caseMatches.Count -eq 0) {
+            throw "the protocol check found no case branches in $label (the source changed shape; update Test-ProtocolContract in build.ps1)"
+        }
+        for ($i = 0; $i -lt $caseMatches.Count; $i++) {
+            $name = $caseMatches[$i].Groups[1].Value
+            $start = $caseMatches[$i].Index + $caseMatches[$i].Length
+            $end = if ($i + 1 -lt $caseMatches.Count) { $caseMatches[$i + 1].Index } else { $switchBody.Length }
+            $body = $switchBody.Substring($start, $end - $start)
+            if ($cases.ContainsKey($name)) { $cases[$name] = $cases[$name] + "`n" + $body } else { $cases[$name] = $body }
+        }
+        return $cases
+    }
+
+    # js->pane: handled by the C# switch in OnWebMessage
     $onWeb = [regex]::Match($paneCs, '(?s)void OnWebMessage\([^)]*\)\s*\{(.*?)\n        \}')
-    if (-not $onWeb.Success) { throw 'could not find OnWebMessage in TaskPaneControl.cs' }
-    $handledByCs = @([regex]::Matches($onWeb.Groups[1].Value, 'case\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if (-not $onWeb.Success) {
+        throw 'could not find OnWebMessage in TaskPaneControl.cs: the js->pane protocol check cannot run (update Test-ProtocolContract in build.ps1)'
+    }
+    $paneIn = Get-CaseBodies $onWeb.Groups[1].Value 'TaskPaneControl.OnWebMessage'
 
+    # pane->js: handled by the bridge's switch (msg.type)
     $bridgeSwitch = [regex]::Match($bridgeJs, '(?s)switch \(msg\.type\)\s*\{(.*?)\n        \}')
-    if (-not $bridgeSwitch.Success) { throw 'could not find switch (msg.type) in bridge.js' }
-    $handledByJs = @([regex]::Matches($bridgeSwitch.Groups[1].Value, 'case\s+"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+    if (-not $bridgeSwitch.Success) {
+        throw 'could not find switch (msg.type) in bridge.js: the pane->js protocol check cannot run (update Test-ProtocolContract in build.ps1)'
+    }
+    $bridgeIn = Get-CaseBodies $bridgeSwitch.Groups[1].Value 'bridge.js handle()'
 
-    $sentByJs = @([regex]::Matches($bridgeJs, 'post\(\{\s*type:\s*"([^"]+)"') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    $sentByCs = @([regex]::Matches($allCs, 'Json\.Msg\("([^"]+)"\)') | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
-    if ($sentByJs.Count -eq 0 -or $sentByCs.Count -eq 0 -or $handledByCs.Count -eq 0 -or $handledByJs.Count -eq 0) {
-        throw 'the protocol extraction found nothing; the sources changed shape (update Test-ProtocolContract in build.ps1)'
+    # js->pane senders: the fields of every post({ type: "...", ... }) literal
+    $postCalls = [regex]::Matches($bridgeJs, 'post\(\s*\{')
+    $postMatches = [regex]::Matches($bridgeJs, 'post\(\s*\{\s*type:\s*"([^"]+)"([^}]*)\}\)')
+    if ($postCalls.Count -eq 0) {
+        throw 'the protocol check found no post({ ... }) calls in bridge.js (update Test-ProtocolContract in build.ps1)'
+    }
+    if ($postMatches.Count -ne $postCalls.Count) {
+        throw 'could not parse every post() payload in bridge.js (keep "type" as the first key); update Test-ProtocolContract in build.ps1'
+    }
+    $jsOut = @{}
+    foreach ($m in $postMatches) {
+        $t = $m.Groups[1].Value
+        if (-not $jsOut.ContainsKey($t)) { $jsOut[$t] = @{} }
+        foreach ($f in [regex]::Matches($m.Groups[2].Value, '([A-Za-z_$][\w$]*)\s*:')) { $jsOut[$t][$f.Groups[1].Value] = $true }
+    }
+
+    # pane->js senders: the msg["..."] writes of each Json.Msg("...") builder,
+    # from the builder to the end of its method
+    $msgCalls = [regex]::Matches($allCs, 'Json\.Msg\(\s*"([^"]+)"\s*\)')
+    if ($msgCalls.Count -eq 0) {
+        throw 'the protocol check found no Json.Msg("...") builders in the C# sources (update Test-ProtocolContract in build.ps1)'
+    }
+    $csOut = @{}
+    for ($i = 0; $i -lt $msgCalls.Count; $i++) {
+        $t = $msgCalls[$i].Groups[1].Value
+        $start = $msgCalls[$i].Index
+        $nextCall = if ($i + 1 -lt $msgCalls.Count) { $msgCalls[$i + 1].Index } else { $allCs.Length }
+        $methodEnd = $allCs.IndexOf("`n        }", $start)
+        $end = if ($methodEnd -ge 0 -and $methodEnd -lt $nextCall) { $methodEnd } else { $nextCall }
+        $builder = $allCs.Substring($start, $end - $start)
+        if (-not $csOut.ContainsKey($t)) { $csOut[$t] = @{} }
+        foreach ($f in [regex]::Matches($builder, 'msg\[\s*"([^"]+)"\s*\]')) { $csOut[$t][$f.Groups[1].Value] = $true }
+    }
+
+    $declared = @{}
+    foreach ($m in @($protocol.messages)) {
+        if (-not $m.type) { throw 'protocol.json: a message entry has no "type"' }
+        if ($declared.ContainsKey($m.type)) { throw "protocol.json declares '$($m.type)' twice" }
+        if (@('js->pane', 'pane->js') -notcontains $m.direction) {
+            throw "protocol.json: '$($m.type)' has direction '$($m.direction)' (expected js->pane or pane->js)"
+        }
+        foreach ($f in @($m.fields)) {
+            if (-not $f.name -or -not $f.type) { throw "protocol.json: '$($m.type)' has a field without a name or type" }
+            if ($f.required -isnot [bool]) { throw "protocol.json: field '$($f.name)' of '$($m.type)' needs a boolean `"required`"" }
+        }
+        $declared[$m.type] = $m
     }
 
     $problems = @()
-    foreach ($t in $sentByJs) { if ($handledByCs -notcontains $t) { $problems += "bridge.js sends '$t' but TaskPaneControl.cs does not handle it" } }
-    foreach ($t in $sentByCs) { if ($handledByJs -notcontains $t) { $problems += "the pane sends '$t' but bridge.js does not handle it" } }
+    $found = @{}
+    foreach ($set in @($paneIn, $bridgeIn, $jsOut, $csOut)) { foreach ($t in $set.Keys) { $found[$t] = $true } }
+    foreach ($t in $found.Keys) {
+        if ($declared.ContainsKey($t)) { continue }
+        $where = @()
+        if ($paneIn.ContainsKey($t)) { $where += 'handled in TaskPaneControl.cs' }
+        if ($bridgeIn.ContainsKey($t)) { $where += 'handled in bridge.js' }
+        if ($jsOut.ContainsKey($t)) { $where += 'sent by bridge.js' }
+        if ($csOut.ContainsKey($t)) { $where += 'sent by the pane' }
+        $problems += "'$t' ($($where -join ', ')) is not declared in protocol.json"
+    }
+
+    $unused = @()
+    foreach ($t in $declared.Keys) {
+        $m = $declared[$t]
+        $jsToPane = $m.direction -eq 'js->pane'
+        $inHandler = if ($jsToPane) { $paneIn } else { $bridgeIn }
+        $outHandler = if ($jsToPane) { $jsOut } else { $csOut }
+        $receiver = if ($jsToPane) { 'TaskPaneControl.cs' } else { 'bridge.js' }
+        $sender = if ($jsToPane) { 'bridge.js' } else { 'the pane (C#)' }
+        if (-not $inHandler.ContainsKey($t)) {
+            $problems += "'$t' is declared $($m.direction) but $receiver has no handler branch for it"
+            continue
+        }
+        if (-not $outHandler.ContainsKey($t)) { $unused += "$t ($sender)"; continue }
+        $body = $inHandler[$t]
+        foreach ($f in @($m.fields)) {
+            if (-not $f) { continue }
+            $name = [regex]::Escape($f.name)
+            $read = if ($jsToPane) {
+                [regex]::IsMatch($body, 'Json\.(?:Str|Bool|Int)\(\s*msg\s*,\s*"' + $name + '"') -or
+                [regex]::IsMatch($body, 'msg\[\s*"' + $name + '"\s*\]')
+            } else {
+                [regex]::IsMatch($body, 'msg\.' + $name + '\b')
+            }
+            if (-not $read) { $problems += "field '$($f.name)' of '$t' is declared but $receiver never reads it" }
+            if (-not $outHandler[$t].ContainsKey($f.name)) { $problems += "field '$($f.name)' of '$t' is declared but $sender never sends it" }
+        }
+    }
     if ($problems.Count -gt 0) {
-        throw ("protocol contract broken between TaskPaneControl.cs and bridge.js:`n  " + ($problems -join "`n  "))
+        throw ("protocol contract broken (protocol.json vs TaskPaneControl.cs / Connect.cs / bridge.js):`n  " + ($problems -join "`n  "))
     }
     # handlers nobody sends to are dead code, not a failure
-    $unused = @($handledByCs | Where-Object { $sentByJs -notcontains $_ }) + @($handledByJs | Where-Object { $sentByCs -notcontains $_ })
     if ($unused.Count -gt 0) { Write-Host ("note: handled but never sent: " + (($unused | Sort-Object -Unique) -join ', ')) }
-    Write-Host ("protocol ok: js->pane " + ($sentByJs -join ', '))
-    Write-Host ("             pane->js " + ($sentByCs -join ', '))
+    Write-Host ("protocol ok: js->pane " + ((@($declared.Keys | Where-Object { $declared[$_].direction -eq 'js->pane' } | Sort-Object)) -join ', '))
+    Write-Host ("             pane->js " + ((@($declared.Keys | Where-Object { $declared[$_].direction -eq 'pane->js' } | Sort-Object)) -join ', '))
 }
 
 # ---- tests -----------------------------------------------------------------
@@ -539,6 +687,46 @@ if ($Test) {
     if ($LASTEXITCODE -ne 0) { throw 'the diff test did not compile' }
     & "$env:TEMP\VajbanDiffTest.exe"
     if ($LASTEXITCODE -ne 0) { throw 'the diff test failed' }
+
+    Write-Host 'testing the edit planner ...'
+    $plannerTest = Join-Path $env:TEMP 'VajbanEditPlannerTest.exe'
+    & $csc /nologo /out:$plannerTest `
+        (Join-Path $here 'tests\EditPlannerTest.cs') `
+        (Join-Path $srcDir 'EditPlanner.cs') `
+        (Join-Path $srcDir 'Diff.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'the edit planner test did not compile' }
+    & $plannerTest
+    if ($LASTEXITCODE -ne 0) { throw 'the edit planner test failed' }
+
+    Write-Host 'testing the JSON helpers ...'
+    $jsonTest = Join-Path $env:TEMP 'VajbanJsonTest.exe'
+    & $csc /nologo /out:$jsonTest /r:"$(Join-Path $framework 'System.Web.Extensions.dll')" `
+        (Join-Path $here 'tests\JsonTest.cs') `
+        (Join-Path $srcDir 'Json.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'the JSON test did not compile' }
+    & $jsonTest
+    if ($LASTEXITCODE -ne 0) { throw 'the JSON test failed' }
+
+    Write-Host 'testing the settings file ...'
+    $settingsTest = Join-Path $env:TEMP 'VajbanSettingsTest.exe'
+    & $csc /nologo /out:$settingsTest `
+        (Join-Path $here 'tests\SettingsTest.cs') `
+        (Join-Path $srcDir 'Settings.cs') `
+        (Join-Path $srcDir 'Paths.cs') `
+        (Join-Path $srcDir 'Log.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'the settings test did not compile' }
+    & $settingsTest
+    if ($LASTEXITCODE -ne 0) { throw 'the settings test failed' }
+
+    Write-Host 'testing the installed version ...'
+    $installedVersionTest = Join-Path $env:TEMP 'VajbanInstalledVersionTest.exe'
+    & $csc /nologo /out:$installedVersionTest `
+        (Join-Path $here 'tests\InstalledVersionTest.cs') `
+        (Join-Path $srcDir 'InstalledVersion.cs') `
+        (Join-Path $srcDir 'Paths.cs')
+    if ($LASTEXITCODE -ne 0) { throw 'the installed version test did not compile' }
+    & $installedVersionTest
+    if ($LASTEXITCODE -ne 0) { throw 'the installed version test failed' }
 
     Write-Host 'testing the Word bridge ...'
     if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
@@ -591,6 +779,17 @@ if ($Test) {
     if ($lfHashes.Count -eq 0) { throw 'index.html has no inline scripts to hash' }
     if (($lfHashes -join ' ') -ne ($crlfHashes -join ' ')) { throw 'the CSP hashes change on a CRLF checkout: normalize the HTML before hashing' }
     foreach ($h in $lfHashes) { if ($cspMeta.Value.IndexOf($h) -lt 0) { throw "the CSP meta does not allow the inline script hash $h" } }
+
+    Write-Host 'testing the shared PowerShell helpers ...'
+    if (Get-Module -ListAvailable -Name Pester) {
+        $pesterResult = Invoke-Pester -Script (Join-Path $here 'tests\VajbanCommon.Tests.ps1') -PassThru
+        if ($pesterResult.FailedCount -gt 0) { throw "the VajbanCommon tests failed ($($pesterResult.FailedCount) of $($pesterResult.TotalCount))" }
+    }
+    else {
+        # a skip is only acceptable on a developer machine: CI must run the tests
+        if ($env:GITHUB_ACTIONS -eq 'true') { throw 'the VajbanCommon tests cannot run: Pester is not installed' }
+        Write-Warning 'skipping the VajbanCommon tests: Pester is not installed (Install-Module Pester -RequiredVersion 3.4.0)'
+    }
     Write-Host 'ALL OK'
 }
 

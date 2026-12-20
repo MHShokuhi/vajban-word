@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Checks a file with VirusTotal and writes a markdown summary (hashes + scan result).
 

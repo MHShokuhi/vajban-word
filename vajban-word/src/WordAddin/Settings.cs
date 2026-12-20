@@ -67,10 +67,15 @@ namespace Vajban.WordAddin
                         else File.Move(tmp, file);
                         return;
                     }
-                    catch (IOException)
+                    catch (IOException ex)
                     {
-                        if (attempt >= 4) throw;
-                        System.Threading.Thread.Sleep(50 * (attempt + 1));
+                        // runs on Word's UI thread: keep the wait short
+                        if (attempt >= 4)
+                        {
+                            Log.Info("settings save: replace still failing after retries: " + ex.Message);
+                            throw;
+                        }
+                        System.Threading.Thread.Sleep(20);
                     }
                 }
             }

@@ -1,12 +1,13 @@
-<#
+﻿<#
 .SYNOPSIS
     Packages the built add-in into vajban-word\release\vajban-word.zip.
 
 .DESCRIPTION
-    The zip is self-contained: dist\ (add-in, UI, version) plus install.ps1,
-    uninstall.ps1, the licenses and a short README. CI uploads it as a workflow
-    artifact; the manual Release workflow attaches it to the GitHub release.
-    It is not committed to the repository.
+    The zip is self-contained: at the top level only install.ps1, uninstall.ps1,
+    README.txt and the security-warning image; everything else - the add-in and
+    UI (dist\), the licenses, NOTICE and the shared module - is in app\.
+    CI uploads the zip as a workflow artifact; the manual Release workflow
+    attaches it to the GitHub release. It is not committed to the repository.
 #>
 param([switch]$NoPause)
 
@@ -46,28 +47,35 @@ $zip = Join-Path $release 'vajban-word.zip'
 $stage = Join-Path $env:TEMP ('vajban-release-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Force $stage, $release | Out-Null
 try {
-    Copy-Item $dist (Join-Path $stage 'dist') -Recurse
+    $app = Join-Path $stage 'app'
+    New-Item -ItemType Directory -Force $app | Out-Null
+    Copy-Item $dist (Join-Path $app 'dist') -Recurse
     # build output that must not be redistributed or is not used by the Word pane
-    Remove-Item (Join-Path $stage 'dist\WordRoundTripTest.exe') -Force -ErrorAction SilentlyContinue
-    Remove-Item (Join-Path $stage 'dist\ui\kahroba.woff2') -Force -ErrorAction SilentlyContinue
-    Remove-Item (Join-Path $stage 'dist\ui\gdocs') -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $app 'dist\WordRoundTripTest.exe') -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $app 'dist\ui\kahroba.woff2') -Force -ErrorAction SilentlyContinue
+    Remove-Item (Join-Path $app 'dist\ui\gdocs') -Recurse -Force -ErrorAction SilentlyContinue
 
     # the packaged privacy/terms must be the Word versions, not the upstream Google Docs pages
     foreach ($page in 'privacy.html', 'terms.html') {
-        $path = Join-Path $stage "dist\ui\$page"
-        if (-not (Test-Path $path) -or (Get-Content $path -Raw) -notmatch 'مایکروسافت ورد') {
+        $path = Join-Path $app "dist\ui\$page"
+        if (-not (Test-Path $path) -or [IO.File]::ReadAllText($path) -notmatch 'مایکروسافت ورد') {
             throw "$page is not the Word-specific page; run build.ps1 first"
         }
     }
 
     Copy-Item (Join-Path $here 'install.ps1'), (Join-Path $here 'uninstall.ps1') $stage
-    Copy-Item (Join-Path $repo 'LICENSE') $stage
-    Copy-Item (Join-Path $repo 'NOTICE') $stage
-    Copy-Item (Join-Path $here 'LICENSE') (Join-Path $stage 'LICENSE-MIT.txt')
+    # install/uninstall import the module from app\ when it is not next to them
+    Copy-Item (Join-Path $here 'VajbanCommon.psm1') $app
+    # the upstream vajban engine's license and notice
+    Copy-Item (Join-Path $repo 'LICENSE') $app
+    Copy-Item (Join-Path $repo 'NOTICE') $app
+    # the Word add-in's own license (MITNC-1.0), separate from the engine's
+    Copy-Item (Join-Path $here 'LICENSE') (Join-Path $app 'LICENSE-MITNC.txt')
     $warningImage = Join-Path $repo 'docs\open-file-security-warning.jpg'
-    if (Test-Path $warningImage) { Copy-Item $warningImage $stage }
-    else { Write-Warning "missing $warningImage; the package will not show the Windows security warning" }
-    @'
+    if (-not (Test-Path $warningImage)) { throw "missing $warningImage; the package must show the Windows security warning" }
+    Copy-Item $warningImage $stage
+
+    $readme = @'
 vajban-word for Microsoft Word
 ==============================
 
@@ -78,6 +86,9 @@ Install (no admin rights needed):
 
 Close Word before installing or updating.
 
+The app\ folder holds the add-in, the UI and the licenses; install.ps1
+copies it to %LOCALAPPDATA%\vajban. Keep the files together.
+
 Windows security warning:
   install.ps1 and uninstall.ps1 were downloaded from the internet, so Windows
   may show an "Open File - Security Warning" dialog before running them.
@@ -85,6 +96,10 @@ Windows security warning:
   If you click "Cancel", or later choose not to open the file, the
   install/uninstall process does not run.
   The dialog is shown in open-file-security-warning.jpg in this package.
+
+  Nothing in this package is code-signed. install.ps1 prints the SHA-256 of
+  itself, of uninstall.ps1 and of the installed program files: compare them
+  with the release notes before trusting the download.
 
 Then open Word: a "واج‌بان" tab appears in the ribbon.
 
@@ -97,9 +112,11 @@ Uninstall:
       powershell -ExecutionPolicy Bypass -File .\uninstall.ps1
 
 This package works completely offline.
-Licenses: the Word add-in is MIT (LICENSE-MIT.txt); the bundled vajban
-engine is PolyForm Noncommercial 1.0.0 (LICENSE). See NOTICE.
-'@ | Set-Content (Join-Path $stage 'README.txt') -Encoding utf8
+Licenses: the Word add-in is MITNC-1.0 (app\LICENSE-MITNC.txt); the bundled
+vajban engine is PolyForm Noncommercial 1.0.0 (app\LICENSE). See app\NOTICE.
+'@
+    # explicit no-BOM UTF-8: Set-Content -Encoding utf8 writes a BOM on Windows PowerShell 5.1
+    [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, (New-Object Text.UTF8Encoding($false)))
 
     if (Test-Path $zip) { Remove-Item $zip -Force }
     Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -CompressionLevel Optimal
@@ -111,11 +128,25 @@ engine is PolyForm Noncommercial 1.0.0 (LICENSE). See NOTICE.
         $names = @($archive.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
         $bad = @($names | Where-Object {
             $_ -match '(^|/)kahroba\.woff2$' -or
-            $_ -eq 'dist/WordRoundTripTest.exe' -or
-            $_ -match '^dist/ui/gdocs/'
+            $_ -eq 'app/dist/WordRoundTripTest.exe' -or
+            $_ -match '^app/dist/ui/gdocs/'
         })
         if ($bad.Count -gt 0) { throw ('unwanted files in the zip: ' + ($bad -join ', ')) }
-        foreach ($required in @('LICENSE', 'NOTICE', 'LICENSE-MIT.txt', 'install.ps1', 'uninstall.ps1', 'dist/Vajban.WordAddin.dll', 'dist/version.ini', 'dist/WebView2Loader.dll', 'dist/WebView2Loader.x86.dll', 'dist/Microsoft.Web.WebView2.Core.dll', 'dist/Microsoft.Web.WebView2.WinForms.dll', 'dist/ui/index.html', 'dist/ui/app.js', 'dist/ui/bridge.js', 'dist/ui/bridge.css', 'dist/ui/privacy.html', 'dist/ui/terms.html', 'dist/ui/spelling-lexicon.json')) {
+        # the top level is the user-facing part only; everything else lives in app\
+        $allowedTop = 'install.ps1', 'uninstall.ps1', 'README.txt', 'open-file-security-warning.jpg', 'app'
+        foreach ($name in $names) {
+            $top = ($name -split '/')[0]
+            if ($top -and $allowedTop -notcontains $top) { throw "unexpected top-level entry in the zip: $name" }
+        }
+        foreach ($required in @(
+            'install.ps1', 'uninstall.ps1', 'README.txt', 'open-file-security-warning.jpg',
+            'app/VajbanCommon.psm1', 'app/LICENSE', 'app/NOTICE', 'app/LICENSE-MITNC.txt',
+            'app/dist/Vajban.WordAddin.dll', 'app/dist/version.ini', 'app/dist/WebView2Loader.dll',
+            'app/dist/WebView2Loader.x86.dll', 'app/dist/Microsoft.Web.WebView2.Core.dll',
+            'app/dist/Microsoft.Web.WebView2.WinForms.dll', 'app/dist/ui/index.html',
+            'app/dist/ui/app.js', 'app/dist/ui/bridge.js', 'app/dist/ui/bridge.css',
+            'app/dist/ui/privacy.html', 'app/dist/ui/terms.html', 'app/dist/ui/spelling-lexicon.json'
+        )) {
             if ($names -notcontains $required) { throw "missing from the zip: $required" }
         }
     }

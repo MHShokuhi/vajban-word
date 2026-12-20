@@ -5,7 +5,7 @@ differently:
 
 | Folder | What it is | License |
 | --- | --- | --- |
-| `vajban-word/` | The Microsoft Word add-in: C# COM add-in, WebView2 pane, bridge, build/install scripts, tests | MIT |
+| `vajban-word/` | The Microsoft Word add-in: C# COM add-in, WebView2 pane, bridge, build/install scripts, tests | MITNC-1.0 |
 | `vajban-src/` | A snapshot of the vajban web app and Persian proofreading engine, synced from `MHShokuhi/vajban` | PolyForm Noncommercial 1.0.0 |
 
 ## Please do not edit `vajban-src/`
@@ -84,9 +84,10 @@ Group unrelated changes into separate commits.
 ## Licensing
 
 By contributing to the add-in you agree that your changes are licensed under the
-MIT license used by `vajban-word/` (see `vajban-word/LICENSE`). Do not copy code,
-fonts or data with an incompatible license into the repository. The upstream
-engine keeps its PolyForm Noncommercial terms - see `NOTICE`.
+MIT + NO CLAUDE License (MITNC-1.0) used by `vajban-word/` (see
+`vajban-word/LICENSE`). Do not copy code, fonts or data with an incompatible
+license into the repository. The upstream engine keeps its PolyForm
+Noncommercial terms - see `NOTICE`.
 
 ## Questions
 

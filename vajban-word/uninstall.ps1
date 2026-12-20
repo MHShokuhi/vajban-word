@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Removes the vajban-word add-in for Word from the current user.
 
@@ -17,50 +17,41 @@ trap {
     if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }
     exit 1
 }
+$here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $target = Join-Path $env:LOCALAPPDATA 'vajban'
-$addinClsid = '{7B0E2A1C-5D3F-4C8A-9E2B-1F4A6C8D0E31}'
-$ctrlClsid = '{9A4D3F27-8B1E-4E6D-8C5A-2D7F0B3E6C92}'
+
+# Shared identifiers and helpers: next to this script in the repository, in
+# app\ inside the release package.
+$modulePath = Join-Path $here 'VajbanCommon.psm1'
+if (-not (Test-Path $modulePath)) { $modulePath = Join-Path $here 'app\VajbanCommon.psm1' }
+if (-not (Test-Path $modulePath)) { throw 'VajbanCommon.psm1 not found next to uninstall.ps1 or in app\; the package is incomplete.' }
+Import-Module $modulePath -Force
+
+$addinClsid = Get-VajbanClsid Addin
+$ctrlClsid = Get-VajbanClsid TaskPane
 
 if (Get-Process WINWORD -ErrorAction SilentlyContinue) {
     throw 'Word is running: close it and run uninstall.ps1 again.'
 }
 
-foreach ($key in @(
-    "HKCU:\Software\Microsoft\Office\Word\Addins\Vajban.WordAddin",
-    "HKCU:\Software\Classes\CLSID\$addinClsid",
-    "HKCU:\Software\Classes\CLSID\$ctrlClsid",
-    'HKCU:\Software\Classes\Vajban.WordAddin',
-    'HKCU:\Software\Classes\Vajban.TaskPaneControl'
-)) {
-    if (Test-Path $key) { Remove-Item $key -Recurse -Force }
+# Both registry views: install.ps1 registers the COM classes in the native and
+# the 32-bit (Wow6432Node) view so 32- and 64-bit Word both load the add-in.
+foreach ($classesRoot in 'HKCU:\Software\Classes', 'HKCU:\Software\Classes\Wow6432Node') {
+    foreach ($key in @(
+        "$classesRoot\CLSID\$addinClsid",
+        "$classesRoot\CLSID\$ctrlClsid",
+        "$classesRoot\Vajban.WordAddin",
+        "$classesRoot\Vajban.TaskPaneControl"
+    )) {
+        if (Test-Path $key) { Remove-Item $key -Recurse -Force }
+    }
 }
+$addinKey = 'HKCU:\Software\Microsoft\Office\Word\Addins\Vajban.WordAddin'
+if (Test-Path $addinKey) { Remove-Item $addinKey -Recurse -Force }
 
 # Word's "disabled items" entries (Resiliency\DisabledItems) hold the add-in's
 # CLSID in a binary blob and survive a reinstall; remove only exact CLSID matches.
-$officeRoot = 'HKCU:\Software\Microsoft\Office'
-if (Test-Path $officeRoot) {
-    foreach ($officeKey in Get-ChildItem $officeRoot -ErrorAction SilentlyContinue) {
-        $disabledKey = "HKCU:\Software\Microsoft\Office\$($officeKey.PSChildName)\Word\Resiliency\DisabledItems"
-        if (-not (Test-Path $disabledKey)) { continue }
-        $key = Get-Item $disabledKey
-        foreach ($name in $key.GetValueNames()) {
-            # the default value has the name '': Remove-ItemProperty cannot remove it
-            if ([string]::IsNullOrEmpty($name)) { continue }
-            $value = $key.GetValue($name)
-            # the blob is UTF-16LE text; keep printable characters so the CLSID
-            # comparison cannot match across binary garbage
-            $text = if ($value -is [byte[]]) { [Text.Encoding]::Unicode.GetString($value) } else { [string]$value }
-            $text = ($text -replace '[^\x20-\x7E]', ' ')
-            foreach ($clsid in @($addinClsid, $ctrlClsid)) {
-                if ($text.IndexOf($clsid, [StringComparison]::OrdinalIgnoreCase) -ge 0) {
-                    Remove-ItemProperty -Path $disabledKey -Name $name -Force
-                    Write-Host "removed Word's disabled-items entry '$name' ($clsid)"
-                    break
-                }
-            }
-        }
-    }
-}
+Remove-DisabledAddinEntries -Clsid @($addinClsid, $ctrlClsid)
 
 if (Test-Path $target) { Remove-Item $target -Recurse -Force -ErrorAction SilentlyContinue }
 if (-not $KeepSettings -and (Test-Path "$env:APPDATA\vajban")) {
@@ -71,6 +62,14 @@ if (Test-Path $target) { $left += $target }
 if (-not $KeepSettings -and (Test-Path "$env:APPDATA\vajban")) { $left += "$env:APPDATA\vajban" }
 if ($left.Count -gt 0) {
     Write-Warning ("some files could not be removed (a WebView2/Word process may still hold them); delete manually: " + ($left -join ', '))
+}
+# A failed install or update can leave these next to the install folder; a
+# backup may hold the only copy of the WebView2 profile, so never delete them here.
+$leftovers = @(Get-ChildItem (Split-Path -Parent $target) -Directory -Force -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like '.vajban-backup-*' -or $_.Name -like '.vajban-stage-*' } |
+    ForEach-Object FullName)
+if ($leftovers.Count -gt 0) {
+    Write-Warning ("leftover install folders found (a backup can hold WebView2 profile data); check them, then delete: " + ($leftovers -join ', '))
 }
 Write-Host 'uninstalled.'
 if (-not $NoPause -and -not [Console]::IsInputRedirected) { Read-Host 'Press Enter to close' | Out-Null }

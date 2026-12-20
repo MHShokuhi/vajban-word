@@ -16,9 +16,15 @@ const { JSDOM } = loadJsdom();
 
 const bridgeSource = fs.readFileSync(path.join(__dirname, "../ui/bridge.js"), "utf8");
 const bridgeCss = fs.readFileSync(path.join(__dirname, "../ui/bridge.css"), "utf8");
-// the bridge's one-shot draft clear delay, read from the source so the test follows it
-const DRAFT_CLEAR_DELAY = Number((/DRAFT_CLEAR_DELAY\s*=\s*(\d+)/.exec(bridgeSource) || [])[1]);
-if (!DRAFT_CLEAR_DELAY) throw new Error("DRAFT_CLEAR_DELAY not found in bridge.js");
+// the bridge's timing constants, read from the source so the test follows them
+function sourceNumber(name) {
+    const m = new RegExp(name + "\\s*=\\s*(\\d+)").exec(bridgeSource);
+    if (!m) throw new Error(name + " not found in bridge.js");
+    return Number(m[1]);
+}
+const DRAFT_POLL_INTERVAL = sourceNumber("DRAFT_POLL_INTERVAL");
+const DRAFT_POLL_WINDOW = sourceNumber("DRAFT_POLL_WINDOW");
+const APPLY_TIMEOUT = sourceNumber("APPLY_TIMEOUT");
 const dom = new JSDOM(
     `<!doctype html><html><body>
         <button id="review" title="review"></button>
@@ -54,6 +60,15 @@ function assert(cond, what) {
 }
 function send(msg) { listener({ data: msg }); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// poll instead of sleeping a fixed time: resolves true as soon as cond() holds
+async function waitFor(cond, timeout = 3000) {
+    const end = Date.now() + timeout;
+    while (!cond()) {
+        if (Date.now() > end) return false;
+        await sleep(20);
+    }
+    return true;
+}
 
 (async () => {
     assert(posted.length === 1 && posted[0].type === "ready", "bridge posts ready");
@@ -63,11 +78,37 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(doc.getElementById("vjb-settings").getAttribute("aria-label") === "تنظیمات", "settings button has a label");
     assert(!/#vjb-switch input\s*\{[^}]*display:\s*none/s.test(bridgeCss), "switch checkbox is not display:none");
     assert(/#vjb-switch input:focus/.test(bridgeCss), "switch has a visible focus style");
+    assert(doc.getElementById("vjb-nav").getAttribute("aria-label") != null, "floating navigator has a group label");
+    assert(doc.getElementById("vjb-count").getAttribute("aria-live") === "polite", "counter changes are announced");
+    const settingsBtn = doc.getElementById("vjb-settings");
+    const settingsPop = doc.getElementById("vjb-pop");
+    assert(settingsBtn.getAttribute("aria-expanded") === "false", "settings toggle starts collapsed");
+    settingsBtn.click();
+    assert(settingsPop.hidden === false && settingsBtn.getAttribute("aria-expanded") === "true", "settings toggle opens the popover and says so");
+    settingsBtn.click();
+    assert(settingsPop.hidden === true && settingsBtn.getAttribute("aria-expanded") === "false", "settings toggle closes the popover and says so");
+
+    // input guards: malformed or unknown messages are ignored, never throw
+    posted = [];
+    [null, true, 42, "x", []].forEach((bad) => send(bad));
+    send({ type: "no-such-type", x: 1 });
+    assert(posted.length === 0, "malformed and unknown messages are ignored");
+
+    // request-apply before any pull: warn, never post an apply
+    posted = [];
+    send({ type: "request-apply" });
+    assert(!posted.some((m) => m.type === "apply-text"), "request-apply with no snapshot does not post an apply");
+    assert(posted.some((m) => m.type === "debug" && m.event === "request-apply-no-snapshot"), "request-apply with no snapshot is reported");
 
     send({ type: "state", enabled: true, tracked: true, version: "1.0.0", commit: "abc1234" });
     assert(doc.getElementById("vjb-enabled").checked === true, "enabled switch reflects state");
     assert(doc.getElementById("vjb-tracked").checked === true, "tracked switch reflects state");
     assert(doc.getElementById("vjb-version").textContent.indexOf("abc1234") >= 0, "version shown");
+
+    // state only accepts real booleans and strings: a truthy string or number is not a state
+    send({ type: "state", enabled: "yes", tracked: 1, version: 5, commit: {} });
+    assert(doc.getElementById("vjb-enabled").checked === true && doc.getElementById("vjb-tracked").checked === true, "non-boolean state fields are ignored");
+    assert(doc.getElementById("vjb-version").textContent.indexOf("abc1234") >= 0, "non-string state fields are ignored");
 
     posted = [];
     doc.getElementById("vjb-get-doc").click();
@@ -109,6 +150,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     send({ type: "word-text", id: "snap2", mode: "document", text: "متن تازهٔ ورد" });
     assert(textEl.textContent === "متن تازهٔ ورد", "confirmed pull replaces pane text");
 
+    send({ type: "applied", ok: true, message: "انجام شد" });
+    assert(doc.getElementById("vjb-apply").disabled === false, "spurious applied (no request pending) leaves the snapshot untouched");
+    doc.getElementById("vjb-apply").click();
     send({ type: "applied", ok: true, message: "انجام شد" });
     assert(doc.getElementById("vjb-apply").disabled === true, "successful apply disables the button until the next pull");
 
@@ -177,13 +221,17 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
     assert(prevClicks === 1, "Alt+ArrowUp goes to the previous issue");
 
-    await sleep(10);
-    assert(doc.getElementById("vjb-count").textContent === "۱ از ۲", "counter mirrors the note");
+    assert(await waitFor(() => doc.getElementById("vjb-count").textContent === "۱ از ۲"), "counter mirrors the note");
 
     posted = [];
     doc.getElementById("vjb-enabled").checked = false;
     doc.getElementById("vjb-enabled").onchange();
     assert(posted.some((m) => m.type === "set-enabled" && m.enabled === false), "disable posts set-enabled");
+    // the bridge learns the new state from the add-in's echo, not from the checkbox
+    send({ type: "state", enabled: false, tracked: false, version: "1.0.0", commit: "" });
+    doc.dispatchEvent(new w.KeyboardEvent("keydown", { key: "ArrowUp", altKey: true, bubbles: true, cancelable: true }));
+    assert(prevClicks === 1, "Alt+Arrow is ignored while the add-in is off");
+    send({ type: "state", enabled: true, tracked: false, version: "1.0.0", commit: "" });
 
     // Highlight-API nav path (jsdom has none: stub CSS.highlights + Highlight)
     // Multi-node editor: offsets are local to each range's own text node, so the
@@ -214,8 +262,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const rB = fakeRange(n1, 2, 3, 20); // global 2:3
     const rC = fakeRange(n2, 1, 2, 30); // global 5:6 (same local offsets as rA)
     const rD = fakeRange(n3, 1, 2, 50); // global 8:9
+    const realCSS = w.CSS;
+    let hlRanges = [rD, rB, rA, rC];
     w.Highlight = function () { };
-    w.CSS = { highlights: { get: (name) => (name === "vb-red" ? [rD, rB, rA, rC] : null) } };
+    w.CSS = { highlights: { get: (name) => (name === "vb-red" ? hlRanges : null) } };
     doc.getElementById("vjb-next").click();
     assert(doc.getElementById("vjb-count").textContent === "۱ از ۴", "highlight nav: four spans kept despite equal local offsets");
     doc.getElementById("vjb-next").click();
@@ -225,6 +275,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     doc.getElementById("vjb-prev").click();
     assert(doc.getElementById("vjb-count").textContent === "۳ از ۴", "highlight nav: back one");
     assert(JSON.stringify(opened) === JSON.stringify([20, 30, 40, 60, 40]), "highlight nav opens spans by global offset");
+    // the count also follows editor mutations (accepting a fix in the note rewrites the text)
+    hlRanges = [];
+    textEl.appendChild(doc.createTextNode("ت"));
+    assert(await waitFor(() => doc.getElementById("vjb-count").textContent === ""), "counter refreshes after an editor mutation");
+    w.CSS = realCSS;
 
     // no-op apply: a no-op reply keeps the snapshot and the synced baseline valid
     w.confirm = () => true;
@@ -263,6 +318,28 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(posted.some((m) => m.type === "apply-text" && m.id === "snap-err"), "error keeps the snapshot for retry");
     send({ type: "applied", ok: true, message: "انجام شد" });
 
+    // applied correlation: only the reply for the pending request is consumed
+    send({ type: "word-text", id: "snap-corr", mode: "document", text: "متن همبستگی" });
+    doc.getElementById("vjb-apply").click();
+    posted = [];
+    send({ type: "applied", ok: true, id: "snap-old", message: "کهنه" });
+    send({ type: "request-apply" });
+    assert(!posted.some((m) => m.type === "apply-text"), "a stale applied (other id) leaves the request pending");
+    assert(doc.getElementById("vjb-status").textContent !== "کهنه", "a stale applied shows no message");
+    send({ type: "applied", ok: true, id: "snap-corr", message: "انجام شد" });
+    assert(doc.getElementById("vjb-apply").disabled === true, "the matching applied id consumes the snapshot");
+
+    // a lost applied reply must not block the pane forever
+    const realSetTimeout = w.setTimeout;
+    w.setTimeout = function (fn, ms) { return realSetTimeout.call(w, fn, ms === APPLY_TIMEOUT ? 0 : ms); };
+    send({ type: "word-text", id: "snap-timeout", mode: "document", text: "متن بی‌پاسخ" });
+    doc.getElementById("vjb-apply").click();
+    assert(doc.getElementById("vjb-apply").disabled === true, "timeout setup: apply pending");
+    assert(await waitFor(() => doc.getElementById("vjb-apply").disabled === false), "the timeout frees an apply with no reply");
+    w.setTimeout = realSetTimeout;
+    assert(doc.getElementById("vjb-status").textContent.indexOf("پاسخی") >= 0, "the timeout is reported in the status");
+    assert(doc.getElementById("vjb-get-doc").disabled === false, "the timeout re-enables the pull buttons");
+
     // a cancelled pull tells the add-in to forget the snapshot it stored
     textEl.textContent = "ویرایش دستی";
     w.confirm = () => false;
@@ -298,18 +375,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     assert(store.getItem("vajban:draft") === null && store.getItem("dorostnevis:draft") === null, "visibilitychange hidden clears the saved draft");
     Object.defineProperty(doc, "visibilityState", { value: "visible", configurable: true });
 
-    // the app re-saves its draft ~350ms after input: a pull clears it now and
-    // once more after that autosave settles
-    await sleep(DRAFT_CLEAR_DELAY + 100); // let the clears scheduled by earlier pulls fire first
+    // the app re-saves its draft after input: the bridge polls for a bounded
+    // window and clears the key whenever the app writes it back
+    async function waitForDraftPollEnd() {
+        for (let i = 0; i <= Math.ceil(DRAFT_POLL_WINDOW / DRAFT_POLL_INTERVAL) + 2; i++) {
+            store.setItem("vajban:draft", "نشانه");
+            await sleep(DRAFT_POLL_INTERVAL * 2);
+            if (store.getItem("vajban:draft") !== null) { store.removeItem("vajban:draft"); return true; }
+        }
+        return false;
+    }
+    assert(await waitForDraftPollEnd(), "polls from earlier pulls are over"); // a sentinel draft survives two ticks
     store.setItem("vajban:draft", "پیش‌نویس");
     send({ type: "word-text", id: "snap-draft", mode: "document", text: "متن برای پیش‌نویس" });
     assert(store.getItem("vajban:draft") === null, "pull clears the saved draft immediately");
-    await sleep(350); // the app's autosave writes it back
-    store.setItem("vajban:draft", "ذخیرهٔ خودکار برنامه");
-    await sleep(300);
-    assert(store.getItem("vajban:draft") === "ذخیرهٔ خودکار برنامه", "autosaved draft survives until the delayed clear");
-    await sleep(DRAFT_CLEAR_DELAY - 350 - 300 + 200);
-    assert(store.getItem("vajban:draft") === null, "delayed clear removes the draft re-saved by the app autosave");
+    store.setItem("vajban:draft", "ذخیرهٔ خودکار برنامه"); // the app's autosave writes it back
+    assert(await waitFor(() => store.getItem("vajban:draft") === null), "the poll clears the draft re-saved by the app autosave");
+    assert(await waitForDraftPollEnd(), "the poll stops after its bounded window");
+    store.setItem("vajban:draft", "پس از پنجره");
+    await sleep(DRAFT_POLL_INTERVAL * 2);
+    assert(store.getItem("vajban:draft") === "پس از پنجره", "a draft written after the poll window survives");
 
+    w.close();
     console.log(process.exitCode ? "FAILURES" : "ALL OK");
 })();

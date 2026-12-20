@@ -34,6 +34,10 @@ namespace Vajban.WordAddin
         // overflowing queue can drop an informational message, never a critical one
         readonly Queue<KeyValuePair<string, string>> _queue = new Queue<KeyValuePair<string, string>>();
         const int MaxQueuedMessages = 100;
+        // the message count alone allows 100 x 32 MB: cap the payload too
+        const long MaxQueuedChars = 64L * 1024 * 1024;
+        long _queuedChars;
+        bool _applyingText;           // an apply-text runs now: a re-entrant one must not reach Word
         bool _ready;
         bool _webFailed;              // the WebView2 is unusable: the fallback label is shown
         bool _inLocalNavigation;      // a local navigation is loading: _ready is suspended
@@ -64,6 +68,8 @@ namespace Vajban.WordAddin
                 props.UserDataFolder = Paths.WebViewData;
                 _web.CreationProperties = props;
                 await _web.EnsureCoreWebView2Async(null);
+                // the await resumes after the pane may have been closed
+                if (IsDisposed || _web.IsDisposed) return;
                 CoreWebView2 core = _web.CoreWebView2;
                 if (core == null)
                 {
@@ -97,6 +103,7 @@ namespace Vajban.WordAddin
             catch (Exception ex)
             {
                 Log.Info("webview init failed: " + ex);
+                if (IsDisposed || _web.IsDisposed) return;
                 ShowFallback("باز کردن رابط کاربری ممکن نشد: " + ex.Message);
             }
         }
@@ -104,7 +111,7 @@ namespace Vajban.WordAddin
         void ShowFallback(string message)
         {
             _ready = false;
-            if (_webFailed) return;
+            if (_webFailed || IsDisposed || _web.IsDisposed) return;
             _webFailed = true;
             try
             {
@@ -168,6 +175,7 @@ namespace Vajban.WordAddin
                 {
                     Log.Info("webview: dropped " + _queue.Count + " queued message(s) on navigation");
                     _queue.Clear();
+                    _queuedChars = 0;
                 }
                 return;
             }
@@ -272,9 +280,42 @@ namespace Vajban.WordAddin
             OpenExternal(e.Uri);
         }
 
-        static void OpenExternal(string url)
+        void OpenExternal(string url)
         {
-            if (!WebOrigin.IsExternalWeb(url)) return;
+            // http(s) leaves the pane; mailto is the only other scheme the pages
+            // link to (support). Everything else (file:, javascript:, ...) stays blocked.
+            if (!WebOrigin.IsExternalWeb(url) && !IsMailto(url)) return;
+            // a navigation callback can run while Word is busy: ask on the next
+            // message loop turn instead of opening a dialog inside the callback
+            if (IsHandleCreated && !IsDisposed)
+            {
+                try { BeginInvoke(new Action(() => ConfirmAndOpen(url))); return; }
+                catch { }
+            }
+            ConfirmAndOpen(url);
+        }
+
+        static bool IsMailto(string uriString)
+        {
+            Uri uri;
+            return Uri.TryCreate(uriString, UriKind.Absolute, out uri) && uri.Scheme == Uri.UriSchemeMailto;
+        }
+
+        static void ConfirmAndOpen(string url)
+        {
+            // The page chooses this URL, so it is never opened silently: the
+            // dialog shows exactly what will open and the user must accept it.
+            DialogResult answer = MessageBox.Show(
+                "این نشانی باز شود؟\n\n" + url,
+                "باز کردن نشانی",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question,
+                MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.Yes)
+            {
+                Log.Info("webview: external open declined: " + url);
+                return;
+            }
             try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
             catch (Exception ex) { Log.Info("could not open " + url + ": " + ex.Message); }
         }
@@ -321,19 +362,38 @@ namespace Vajban.WordAddin
                             {
                                 Log.Info("webview: apply-text rejected: " + text.Length + " chars (max " + MaxTextLength + ")");
                                 SendStatus("متن برای اعمال بیش از حد بزرگ است.", "err");
+                                // every apply-text gets one terminal "applied": the pane waits for it
+                                SendApplied(false, "متن برای اعمال بیش از حد بزرگ است؛ آن را کوتاه‌تر کنید.", false, Json.Str(msg, "id"));
                                 break;
                             }
-                            if (c != null) c.ApplyText(this, Json.Str(msg, "id"), Json.Str(msg, "mode"), text);
+                            // Word COM calls pump messages: a second apply-text can
+                            // arrive while the first is inside WordDocument.Apply
+                            if (_applyingText)
+                            {
+                                Log.Info("webview: apply-text ignored: an apply is already running");
+                                SendStatus("اعمال قبلی هنوز در جریان است؛ کمی بعد دوباره تلاش کنید.", "warn");
+                                // the busy request is terminal too: answer it instead of
+                                // leaving the pane blocked until APPLY_TIMEOUT
+                                SendApplied(false, "یک اعمال دیگر در حال اجراست؛ کمی بعد دوباره تلاش کنید.", false, Json.Str(msg, "id"));
+                                break;
+                            }
+                            if (c != null)
+                            {
+                                _applyingText = true;
+                                try { c.ApplyText(this, Json.Str(msg, "id"), Json.Str(msg, "mode"), text); }
+                                finally { _applyingText = false; }
+                            }
                         }
                         break;
                     case "request-apply":
                         if (c != null) c.RequestApplyFromPane();
                         break;
                     case "set-enabled":
-                        if (c != null) c.SetEnabled(Json.Bool(msg, "enabled", true));
+                        // a malformed value must not flip the add-in: keep the current setting
+                        if (c != null) c.SetEnabled(Json.Bool(msg, "enabled", c.Settings == null || c.Settings.Enabled));
                         break;
                     case "set-tracked":
-                        if (c != null) c.SetTracked(Json.Bool(msg, "tracked", false));
+                        if (c != null) c.SetTracked(Json.Bool(msg, "tracked", c.Settings != null && c.Settings.TrackedChanges));
                         break;
                     case "check-release":
                         if (c != null) c.CheckRelease(this);
@@ -376,22 +436,27 @@ namespace Vajban.WordAddin
         // are queued, the oldest critical one goes so the newest survives.
         void Enqueue(string type, string json)
         {
-            if (_queue.Count < MaxQueuedMessages)
+            long size = json.Length;
+            if (_queue.Count >= MaxQueuedMessages || _queuedChars + size > MaxQueuedChars)
             {
-                _queue.Enqueue(new KeyValuePair<string, string>(type, json));
-                return;
-            }
-            if (IsCriticalMessage(type))
-            {
-                if (!DropOldestNonCritical())
+                if (!IsCriticalMessage(type))
                 {
+                    Log.Info("webview: queue full, dropped '" + type + "' message");
+                    return;
+                }
+                // make room for a critical message: a low-priority one goes
+                // first; only when every queued message is critical, the oldest
+                while (_queue.Count > 0 &&
+                       (_queue.Count >= MaxQueuedMessages || _queuedChars + size > MaxQueuedChars))
+                {
+                    if (DropOldestNonCritical()) continue;
                     KeyValuePair<string, string> dropped = _queue.Dequeue();
+                    _queuedChars -= dropped.Value.Length;
                     Log.Info("webview: queue full, dropped oldest critical '" + dropped.Key + "' message");
                 }
-                _queue.Enqueue(new KeyValuePair<string, string>(type, json));
-                return;
             }
-            Log.Info("webview: queue full, dropped '" + type + "' message");
+            _queue.Enqueue(new KeyValuePair<string, string>(type, json));
+            _queuedChars += size;
         }
 
         static bool IsCriticalMessage(string type)
@@ -409,6 +474,7 @@ namespace Vajban.WordAddin
                 if (!dropped && !IsCriticalMessage(item.Key))
                 {
                     dropped = true;
+                    _queuedChars -= item.Value.Length;
                     Log.Info("webview: queue full, dropped oldest low-priority '" + item.Key + "' message");
                     continue;
                 }
@@ -427,6 +493,7 @@ namespace Vajban.WordAddin
         {
             if (_webFailed) return;
             while (_queue.Count > 0) PostRaw(_queue.Dequeue().Value);
+            _queuedChars = 0;
         }
 
         /// <summary>Runs a script in the page (used by the VAJBAN_SMOKE self test).</summary>
@@ -475,15 +542,22 @@ namespace Vajban.WordAddin
 
         public void SendApplied(bool ok, string message)
         {
-            SendApplied(ok, message, false);
+            SendApplied(ok, message, false, null);
         }
 
         public void SendApplied(bool ok, string message, bool noop)
+        {
+            SendApplied(ok, message, noop, null);
+        }
+
+        public void SendApplied(bool ok, string message, bool noop, string id)
         {
             Dictionary<string, object> msg = Json.Msg("applied");
             msg["ok"] = ok;
             msg["message"] = message;
             if (noop) msg["noop"] = true;
+            // echo the id of the apply-text request this reply answers (null when unknown)
+            msg["id"] = id;
             Send(msg);
         }
 

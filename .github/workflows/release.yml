@@ -114,10 +114,11 @@ jobs:
             "or run .\vajban-word\install.ps1 from the repository.",
             "",
             'If Windows shows "Open File - Security Warning" for install.ps1 or',
-            'uninstall.ps1, untick "Always ask before opening this file" and click Open.',
+            'uninstall.ps1, click Open (keep the warning enabled). The installer',
+            'prints SHA-256 checksums to compare with the release page.',
             'The dialog is shown in open-file-security-warning.jpg inside the zip.',
             "",
-            "Word add-in: https://github.com/MHShokuhi/vajban-word (MIT).",
+            "Word add-in: https://github.com/MHShokuhi/vajban-word (MITNC-1.0).",
             "Upstream vajban engine: $upstream (NavidBerahmand/vajban, PolyForm Noncommercial 1.0.0)."
           )
           if (Test-Path vt-notes.md) { $lines += ''; $lines += (Get-Content vt-notes.md) }
@@ -135,9 +136,12 @@ jobs:
 
   publish:
     # the only job with a write token: it never runs build code, it just
-    # downloads the checked artifact and creates the release
+    # downloads the checked artifact and creates the release.
+    # The protected "release" environment (Settings -> Environments; add
+    # required reviewers) gates the publish behind an approval.
     needs: build
     runs-on: ubuntu-latest
+    environment: release
     permissions:
       contents: write
     steps:

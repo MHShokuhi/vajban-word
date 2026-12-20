@@ -16,7 +16,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="src\WordAddin\**\*.cs" />
+    <Compile Include="src\WordAddin\*.cs" />
     <Compile Include=".build\PluginVersion.cs" Condition="Exists('.build\PluginVersion.cs')" />
     <EmbeddedResource Include="src\WordAddin\Ribbon.xml" LogicalName="Vajban.WordAddin.Ribbon.xml" />
   </ItemGroup>

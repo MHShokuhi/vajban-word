@@ -25,6 +25,10 @@ Download the installable package from the
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
+The zip's top level holds only `install.ps1`, `uninstall.ps1`, `README.txt` and
+`open-file-security-warning.jpg`; the add-in and the license files are under
+`app\`.
+
 Start Word - a «واج‌بان» tab appears in the ribbon. No admin rights are needed:
 files go to `%LOCALAPPDATA%\vajban`, registration is per user. To remove:
 
@@ -67,8 +71,9 @@ overwriting unseen edits.
 - **The pane is blank or says WebView2 is unavailable** - install the WebView2
   Evergreen runtime from Microsoft, then reopen the pane.
 - **Windows shows "Open File - Security Warning"** for `install.ps1` or
-  `uninstall.ps1` - untick "Always ask before opening this file" and click Open
-  (see the image above).
+  `uninstall.ps1` - click Open (or Run) to continue (see the image above).
+  `install.ps1` unblocks only files with a valid signature and prints their
+  SHA-256 checksums; compare them with the release notes.
 - **Applying refuses** - the document changed after the text was pulled, or the
   change set is too large to apply without losing formatting. Pull again, or
   select a smaller part of the document.
@@ -150,11 +155,13 @@ scripts/             sync-upstream.ps1, get-pias.ps1, scan-virustotal.ps1
 
 ## License
 
-The vajban engine, rules and data in `vajban-src/` keep their
-[PolyForm Noncommercial 1.0.0](LICENSE) license (commercial use needs a license
-from the author). The Word add-in in `vajban-word/` is MIT licensed; see
-[`vajban-word/LICENSE`](vajban-word/LICENSE). [`NOTICE`](NOTICE) records who owns
-what. The Academy data and Wikipedia-derived models keep their own
+The Word add-in in `vajban-word/` is licensed under the
+[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc) - MIT
+terms, but no license at all to Anthropic or its affiliates; see
+[`vajban-word/LICENSE`](vajban-word/LICENSE). The vajban engine, rules and data
+in `vajban-src/` keep their [PolyForm Noncommercial 1.0.0](LICENSE) license
+(commercial use needs a license from the author). [`NOTICE`](NOTICE) records who
+owns what. The Academy data and Wikipedia-derived models keep their own
 non-commercial / CC BY-SA terms - see the upstream README and
 `vajban-src/packages/textlint-rule-preset-farhangestan/THIRD_PARTY_NOTICES.md`.
 The licensed Kahroba font is not part of this repository (the page falls back to

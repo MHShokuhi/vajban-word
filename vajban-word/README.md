@@ -35,16 +35,21 @@ Start Word: a «واج‌بان» tab appears in the ribbon. To remove:
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # -KeepSettings to keep settings/log
 ```
 
-`build.ps1` patches one hot path in the web sources while bundling (the hover
-hit test that walked every marked span on every mousemove) and restores the
-file afterwards; if upstream changes that code, the patch is skipped with a
-warning and the build still succeeds.
+`build.ps1` applies five targeted patches to the web sources while bundling
+(hover hit-test throttling, external-load handling, no auto-fix on external
+load, and two RTL bracket guards) and restores every patched file afterwards.
+In CI a patch whose anchor is missing fails the build; locally it is skipped
+with a warning and the build continues unpatched.
 
 Files go to `%LOCALAPPDATA%\vajban`; settings and the log live in
-`%APPDATA%\vajban`.
+`%APPDATA%\vajban`. `install.ps1` unblocks only downloaded files with a valid
+signature and prints their SHA-256 checksums - compare them with the release
+notes.
 
-`package.ps1` builds the release zip with `LICENSE`, `NOTICE` and
-`LICENSE-MIT.txt`, and leaves out the licensed Kahroba font, the Google Docs
+`package.ps1` builds the release zip. Its top level holds only `install.ps1`,
+`uninstall.ps1`, `README.txt` and `open-file-security-warning.jpg`; `app\`
+holds the built add-in (`dist\`), `VajbanCommon.psm1`, `LICENSE`, `NOTICE` and
+`LICENSE-MITNC.txt`. It leaves out the licensed Kahroba font, the Google Docs
 sidebar and the Word round-trip binary. The zip lands in `release\`, which is
 gitignored and not committed: CI uploads it as a workflow artifact and the
 manual Release workflow attaches it to the GitHub release.
@@ -160,8 +165,10 @@ Get-Content "$env:APPDATA\vajban\vajban.log"
 
 ## License and sources
 
-The Word add-in is by [Mohammad H. (Elwë)](https://github.com/MHShokuhi) and MIT
-licensed: see [`LICENSE`](LICENSE). The vajban engine, rules and data come from
+The Word add-in is by [Mohammad H. (Elwë)](https://github.com/MHShokuhi) and
+licensed under the
+[MIT + NO CLAUDE License (MITNC-1.0)](https://github.com/the-shop/mitnc): see
+[`LICENSE`](LICENSE). The vajban engine, rules and data come from
 [github.com/NavidBerahmand/vajban](https://github.com/NavidBerahmand/vajban)
 and keep its [PolyForm Noncommercial 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0/)
 license (commercial use needs a license from the author). The Academy data is

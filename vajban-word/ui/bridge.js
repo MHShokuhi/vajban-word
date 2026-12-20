@@ -34,11 +34,14 @@
     // The bundled app keeps the editor text in localStorage["vajban:draft"] (and
     // still reads the legacy "dorostnevis:draft"). Drop it when Word text is
     // pulled in and at the document lifecycle points so Word text does not
-    // outlive the document or the session. The app re-saves its draft ~350ms
-    // after any input, so a pull also schedules one late clear after that
-    // autosave settles; its dictionary and settings keys are never touched.
-    var DRAFT_CLEAR_DELAY = 1200; // ms, one-shot clear after a pull
-    var draftClearTimer = null;
+    // outlive the document or the session. The app re-saves its draft after any
+    // input, so a pull also polls for a bounded window and clears the key
+    // whenever the app writes it back, covering any upstream autosave debounce;
+    // its dictionary and settings keys are never touched.
+    var DRAFT_POLL_INTERVAL = 200; // ms between clears
+    var DRAFT_POLL_WINDOW = 3000; // ms the poll keeps clearing after a pull
+    var draftPollTimer = null;
+    var draftPollTicks = 0;
     function clearDraft() {
         try {
             localStorage.removeItem("vajban:draft");
@@ -47,11 +50,14 @@
     }
     function clearDraftAfterAutosave() {
         clearDraft();
-        if (draftClearTimer !== null) clearTimeout(draftClearTimer);
-        draftClearTimer = setTimeout(function () {
-            draftClearTimer = null;
+        draftPollTicks = Math.ceil(DRAFT_POLL_WINDOW / DRAFT_POLL_INTERVAL);
+        if (draftPollTimer !== null) return; // the running poll picks up the new deadline
+        draftPollTimer = setInterval(function () {
             clearDraft();
-        }, DRAFT_CLEAR_DELAY);
+            if (--draftPollTicks > 0) return;
+            clearInterval(draftPollTimer);
+            draftPollTimer = null;
+        }, DRAFT_POLL_INTERVAL);
     }
     window.addEventListener("pagehide", clearDraft);
     document.addEventListener("visibilitychange", function () {
@@ -62,6 +68,23 @@
     var received = null; // {id, mode, text}: the Word snapshot the pane is working on
     var syncedText = ""; // editor text as last pulled from Word or applied back to it
     var applyPending = null; // {id, text} of the apply request waiting for its "applied" reply
+    var APPLY_TIMEOUT = 120000; // ms: a lost "applied" reply must not block the pane forever
+    var applyTimer = null;
+    function beginApply(id, text) {
+        applyPending = { id: id, text: text };
+        if (applyTimer !== null) clearTimeout(applyTimer);
+        applyTimer = setTimeout(function () {
+            applyTimer = null;
+            if (applyPending === null) return;
+            applyPending = null;
+            renderState();
+            status("پاسخی از ورد نرسید؛ دوباره تلاش کنید.", "err");
+        }, APPLY_TIMEOUT);
+    }
+    function endApply() {
+        applyPending = null;
+        if (applyTimer !== null) { clearTimeout(applyTimer); applyTimer = null; }
+    }
 
     function el(tag, attrs, text) {
         var n = document.createElement(tag);
@@ -91,11 +114,11 @@
     var applyBtn = el("button", { id: "vjb-apply", "class": "vjb-primary", disabled: "" }, "به ورد بده");
     row.appendChild(applyBtn);
 
-    var settingsBtn = el("button", { id: "vjb-settings", "class": "vjb-icon", title: "تنظیمات", "aria-label": "تنظیمات" }, "⚙");
+    var settingsBtn = el("button", { id: "vjb-settings", "class": "vjb-icon", title: "تنظیمات", "aria-label": "تنظیمات", "aria-expanded": "false", "aria-controls": "vjb-pop" }, "⚙");
     row.appendChild(settingsBtn);
 
     bar.appendChild(row);
-    var statusEl = el("div", { id: "vjb-status", "aria-live": "polite", role: "status" });
+    var statusEl = el("div", { id: "vjb-status", "aria-live": "polite" });
     bar.appendChild(statusEl);
 
     var pop = el("div", { id: "vjb-pop", hidden: "" });
@@ -115,9 +138,9 @@
     bar.appendChild(pop);
 
     // floating «قبلی/بعدی» for very long documents, with Alt+Arrow shortcuts
-    var navBar = el("div", { id: "vjb-nav", dir: "rtl" });
+    var navBar = el("div", { id: "vjb-nav", dir: "rtl", role: "group", "aria-label": "پیمایش بین ایرادها" });
     var prevBtn = el("button", { id: "vjb-prev", title: "ایراد قبلی (Alt+بالا)" }, "قبلی");
-    var navCount = el("span", { id: "vjb-count" }, "");
+    var navCount = el("span", { id: "vjb-count", "aria-live": "polite" }, "");
     var nextBtn = el("button", { id: "vjb-next", title: "ایراد بعدی (Alt+پایین)" }, "بعدی");
     navBar.appendChild(prevBtn);
     navBar.appendChild(navCount);
@@ -128,31 +151,44 @@
 
     // range.startOffset/endOffset only count inside the range's own container,
     // not in #text: map every editor node to its global text offset so ranges in
-    // different nodes can be ordered. Built fresh per highlightSpans() call, so
-    // an editor mutation is always reflected by the next call.
+    // different nodes can be ordered. One walk yields each node's start offset;
+    // a second bottom-up pass yields each element's end offset. Built fresh per
+    // highlightSpans() call, so an editor mutation is always reflected by the
+    // next call.
     function textOffsetMap() {
-        var map = new Map();
+        var starts = new Map();
+        var ends = new Map();
+        var offsets = { starts: starts, ends: ends };
         var ed = editor();
-        if (!ed) return map;
+        if (!ed) return offsets;
         var walker = document.createTreeWalker(ed, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, null, false);
+        var order = [ed];
         var pos = 0;
-        map.set(ed, 0);
+        starts.set(ed, 0);
         for (var n = walker.nextNode(); n; n = walker.nextNode()) {
-            map.set(n, pos);
+            starts.set(n, pos);
+            order.push(n);
             if (n.nodeType === 3) pos += n.nodeValue.length;
         }
-        return map;
+        // end offsets in reverse document order: a node's end is its last child's
+        for (var i = order.length - 1; i >= 0; i--) {
+            var node = order[i];
+            if (node.nodeType === 3) { ends.set(node, starts.get(node) + node.nodeValue.length); continue; }
+            var last = node.lastChild;
+            ends.set(node, last && ends.has(last) ? ends.get(last) : starts.get(node));
+        }
+        return offsets;
     }
 
-    function textOffset(map, node, offset) {
+    function textOffset(offsets, node, offset) {
         if (!node) return offset;
-        var base = map.get(node);
+        var base = offsets.starts.get(node);
         if (base === undefined) return offset; // outside the editor: keep the raw offset
         if (node.nodeType === 3) return base + offset;
-        // element container: offset counts child nodes
-        var sum = 0;
-        for (var i = 0; i < offset && i < node.childNodes.length; i++) sum += node.childNodes[i].textContent.length;
-        return base + sum;
+        // element container: offset counts child nodes, and every child has its
+        // own start offset from the same walk (no per-call subtree scan)
+        var child = node.childNodes[offset];
+        return child ? offsets.starts.get(child) : offsets.ends.get(node);
     }
 
     // The marked spans in reading order, taken from the CSS highlights the page paints.
@@ -189,8 +225,8 @@
         if (spans === undefined) spans = highlightSpans();
         if (spans === null) {
             // no Highlight API: mirror the page's own note counter
-            var pop = popoverEl();
-            var label = pop && !pop.hidden ? pop.querySelector(".pop-nav span") : null;
+            var note = popoverEl();
+            var label = note && !note.hidden ? note.querySelector(".pop-nav span") : null;
             navCount.textContent = label ? label.textContent : "";
             return;
         }
@@ -239,9 +275,9 @@
             return true;
         }
         // fallback: drive the page's note
-        var pop = popoverEl();
-        if (pop && !pop.hidden) {
-            var btn = pop.querySelector('[data-nav="' + dir + '"]');
+        var note = popoverEl();
+        if (note && !note.hidden) {
+            var btn = note.querySelector('[data-nav="' + dir + '"]');
             if (btn && !btn.disabled) { btn.click(); return true; }
             return false;
         }
@@ -249,8 +285,10 @@
         if (review && !review.disabled) {
             review.click();
             if (dir < 0) {
-                // the note opens on the first issue: step back once for «قبلی»
-                var back = pop && !pop.hidden ? pop.querySelector('[data-nav="-1"]') : null;
+                // the note opens on the first issue: step back once for «قبلی»;
+                // re-query it, the click above may only now have opened it
+                var back = popoverEl();
+                back = back && !back.hidden ? back.querySelector('[data-nav="-1"]') : null;
                 if (back && !back.disabled) back.click();
             }
             return true;
@@ -260,14 +298,24 @@
     prevBtn.onclick = function (ev) { if (ev) ev.stopPropagation(); navStep(-1); };
     nextBtn.onclick = function (ev) { if (ev) ev.stopPropagation(); navStep(1); };
     document.addEventListener("keydown", function (ev) {
+        if (!state.enabled) return; // the shortcuts drive the add-in, not the page
         if (!ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
         if (ev.key === "ArrowDown") { ev.preventDefault(); ev.stopPropagation(); navStep(1); }
         else if (ev.key === "ArrowUp") { ev.preventDefault(); ev.stopPropagation(); navStep(-1); }
     }, true);
 
-    var popWatch = popoverEl();
-    if (popWatch && window.MutationObserver) {
-        new MutationObserver(function () { showCount(); }).observe(popWatch, { attributes: true, childList: true, subtree: true });
+    // the count follows both the note and the editor (accepting a fix in the
+    // note rewrites the text under the highlights): debounced to one refresh
+    var countTimer = null;
+    function scheduleCount() {
+        if (countTimer !== null) return;
+        countTimer = setTimeout(function () { countTimer = null; showCount(); }, 0);
+    }
+    if (window.MutationObserver) {
+        var popWatch = popoverEl();
+        if (popWatch) new MutationObserver(scheduleCount).observe(popWatch, { attributes: true, childList: true, subtree: true });
+        var edWatch = editor();
+        if (edWatch) new MutationObserver(scheduleCount).observe(edWatch, { childList: true, subtree: true, characterData: true });
     }
 
     var statusTimer = null;
@@ -299,11 +347,14 @@
         if (!received) { status("اول متن را از ورد بگیرید.", "warn"); return; }
         var text = readText();
         post({ type: "apply-text", id: received.id, mode: received.mode, text: text });
-        applyPending = { id: received.id, text: text };
+        beginApply(received.id, text);
         renderState();
         status("در حال اعمال در ورد…");
     };
-    settingsBtn.onclick = function () { pop.hidden = !pop.hidden; };
+    settingsBtn.onclick = function () {
+        pop.hidden = !pop.hidden;
+        settingsBtn.setAttribute("aria-expanded", pop.hidden ? "false" : "true");
+    };
     enabledBox.onchange = function () {
         post({ type: "set-enabled", enabled: enabledBox.checked });
         if (!enabledBox.checked) status("افزونه غیرفعال شد؛ از نوار «واج‌بان» در ورد دوباره فعال کنید.", "warn");
@@ -353,10 +404,16 @@
                 post({ type: "debug", event: "word-text-received", length: received.text.length });
                 break;
             case "applied":
-                // exactly one applied reply per apply-text: it is the terminal
-                // message and always ends the pending state
                 var pending = applyPending;
-                applyPending = null;
+                // a reply is only consumed by the request it answers (older
+                // add-ins echo no id: then any pending request matches); a
+                // spurious or stale reply must leave the pane working on its
+                // snapshot instead of silently discarding it
+                if (pending === null || (msg.id != null && msg.id !== pending.id)) {
+                    post({ type: "debug", event: "applied-ignored", ok: !!msg.ok });
+                    break;
+                }
+                endApply();
                 if (msg.ok) {
                     if (msg.noop) {
                         // nothing changed in Word: the snapshot and the synced
@@ -366,12 +423,12 @@
                         // a pull can replace the snapshot while the apply is in
                         // flight (the ribbon is not gated by the pane's busy
                         // state): only consume the snapshot that was applied
-                        if (pending === null || received === null || received.id === pending.id) {
+                        if (received === null || received.id === pending.id) {
                             // the snapshot is consumed: further edits need a fresh pull from Word
                             received = null;
                             // the baseline is the text that actually went to Word, so edits
                             // made while the request was in flight still count as unsaved
-                            syncedText = pending !== null ? pending.text : readText();
+                            syncedText = pending.text;
                             clearDraft();
                         }
                         status(msg.message || "در ورد اعمال شد.", "ok");
@@ -403,7 +460,7 @@
                 post({ type: "debug", event: "request-apply", hasSnapshot: true });
                 var applyText = readText();
                 post({ type: "apply-text", id: received.id, mode: received.mode, text: applyText });
-                applyPending = { id: received.id, text: applyText };
+                beginApply(received.id, applyText);
                 renderState();
                 status("در حال اعمال در ورد…");
                 break;

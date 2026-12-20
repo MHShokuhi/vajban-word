@@ -28,16 +28,22 @@ namespace Vajban.WordAddin
         internal ICTPFactory CtpFactory;
         internal IRibbonUI Ribbon;
 
-        readonly Dictionary<int, CustomTaskPane> _panes = new Dictionary<int, CustomTaskPane>();
-        readonly Dictionary<int, TaskPaneControl> _controls = new Dictionary<int, TaskPaneControl>();
-        readonly Dictionary<string, Snapshot> _snapshots = new Dictionary<string, Snapshot>();
-        readonly List<string> _snapshotOrder = new List<string>();
+        readonly PaneRegistry _paneRegistry = new PaneRegistry();
+        readonly SnapshotStore _snapshots = new SnapshotStore();
         readonly HashSet<TaskPaneControl> _checkingRelease = new HashSet<TaskPaneControl>();
-        readonly object _gate = new object();
+        readonly object _releaseGate = new object();
 
         public static string PluginVersion
         {
-            get { return typeof(Connect).Assembly.GetName().Version.ToString(3); }
+            get
+            {
+                // VERSION has three parts ("1.2.3"); the assembly version adds a
+                // fourth ("1.2.3.0"). Users see the three-part form, and an unset
+                // part (-1) shows as 0 instead of letting Version.ToString(3) throw.
+                Version v = typeof(Connect).Assembly.GetName().Version;
+                if (v == null) return "0.0.0";
+                return Math.Max(v.Major, 0) + "." + Math.Max(v.Minor, 0) + "." + Math.Max(v.Build, 0);
+            }
         }
 
         // ---- IDTExtensibility2 -------------------------------------------------
@@ -63,18 +69,13 @@ namespace Vajban.WordAddin
             try
             {
                 RememberPaneWidth();
-                foreach (CustomTaskPane pane in _panes.Values)
+                foreach (CustomTaskPane pane in _paneRegistry.Panes())
                 {
                     try { pane.Visible = false; } catch { }
                 }
-                _panes.Clear();
-                _controls.Clear();
-                lock (_gate)
-                {
-                    _snapshots.Clear();
-                    _snapshotOrder.Clear();
-                    _checkingRelease.Clear();
-                }
+                _paneRegistry.Clear();
+                _snapshots.Clear();
+                lock (_releaseGate) _checkingRelease.Clear();
             }
             catch { }
             Log.Info("disconnected: " + removeMode);
@@ -123,7 +124,7 @@ namespace Vajban.WordAddin
 
         public bool GetControlEnabled(IRibbonControl control)
         {
-            if (control != null && (control.Id == "ToggleEnabled" || control.Id == "About")) return true;
+            if (control != null && (control.Id == RibbonIds.ToggleEnabled || control.Id == RibbonIds.About)) return true;
             return Settings != null && Settings.Enabled;
         }
 
@@ -132,14 +133,14 @@ namespace Vajban.WordAddin
             if (control == null) return;
             switch (control.Id)
             {
-                case "ToggleEnabled": SetEnabled(Settings == null || !Settings.Enabled); break;
-                case "ShowPane": ShowPane(); break;
-                case "CheckSelection": GetText("selection"); break;
-                case "CheckDocument": GetText("document"); break;
-                case "ApplyToWord": RequestApplyFromPane(); break;
-                case "CheckRelease": CheckRelease(null); break;
-                case "Help": ShowHelp(); break;
-                case "About": About(); break;
+                case RibbonIds.ToggleEnabled: SetEnabled(Settings == null || !Settings.Enabled); break;
+                case RibbonIds.ShowPane: ShowPane(); break;
+                case RibbonIds.CheckSelection: GetText("selection"); break;
+                case RibbonIds.CheckDocument: GetText("document"); break;
+                case RibbonIds.ApplyToWord: RequestApplyFromPane(); break;
+                case RibbonIds.CheckRelease: CheckRelease(null); break;
+                case RibbonIds.Help: ShowHelp(); break;
+                case RibbonIds.About: About(); break;
             }
         }
 
@@ -158,7 +159,7 @@ namespace Vajban.WordAddin
             if (enabled) ShowPane();
             else HidePanes();
             InvalidateRibbon();
-            foreach (TaskPaneControl c in ControlsCopy()) c.SendState();
+            foreach (TaskPaneControl c in _paneRegistry.Controls()) c.SendState();
         }
 
         public void SetTracked(bool tracked)
@@ -166,7 +167,7 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             Settings.TrackedChanges = tracked;
             Settings.Save();
-            foreach (TaskPaneControl c in ControlsCopy()) c.SendState();
+            foreach (TaskPaneControl c in _paneRegistry.Controls()) c.SendState();
         }
 
         // ---- task pane ---------------------------------------------------------
@@ -179,54 +180,8 @@ namespace Vajban.WordAddin
                 if (App == null) { Info("اول یک سند ورد باز کنید."); return; }
                 Word.Window window = App.ActiveWindow;
                 if (window == null) { Info("اول یک سند ورد باز کنید."); return; }
-                int hwnd = window.Hwnd;
-                // a closed Word window can leave its hwnd entries behind (the pane
-                // dispose only runs when WindowHwnd was set); drop them so a
-                // reused hwnd cannot find a dead pane
                 PruneClosedWindows();
-                CustomTaskPane pane;
-                lock (_gate) _panes.TryGetValue(hwnd, out pane);
-                if (pane != null)
-                {
-                    // hwnd may have been reused by a new window: poke the stored
-                    // pane once and drop it when it no longer answers
-                    try { pane.Visible = true; }
-                    catch
-                    {
-                        lock (_gate) { _panes.Remove(hwnd); _controls.Remove(hwnd); }
-                        pane = null;
-                    }
-                }
-                if (pane == null)
-                {
-                    if (CtpFactory == null) { Info("ساخت پنل در این نسخهٔ ورد ممکن نشد."); return; }
-                    pane = CtpFactory.CreateCTP("Vajban.TaskPaneControl", "واج‌بان", window);
-                    pane.DockPosition = MsoCTPDockPosition.msoCTPDockPositionRight;
-                    try { pane.Width = Settings.PaneWidth; } catch { }
-                    lock (_gate) _panes[hwnd] = pane;
-                }
-                // ContentControl can be unavailable right after CreateCTP: retry
-                // the lookup on every show instead of caching the failure forever
-                if (ControlFor(hwnd) == null)
-                {
-                    TaskPaneControl control = null;
-                    try { control = pane.ContentControl as TaskPaneControl; } catch { }
-                    if (control == null)
-                    {
-                        // only take the last-created control if it belongs to this window.
-                        TaskPaneControl last = TaskPaneControl.Current;
-                        if (last != null && (last.WindowHwnd == 0 || last.WindowHwnd == hwnd)) control = last;
-                    }
-                    if (control != null)
-                    {
-                        control.WindowHwnd = hwnd;
-                        lock (_gate) _controls[hwnd] = control;
-                    }
-                    else Log.Info("pane control not found for hwnd " + hwnd + " (will retry)");
-                }
-                pane.Visible = true;
-                TaskPaneControl c = ControlFor(hwnd);
-                if (c != null) c.SendState();
+                _paneRegistry.Show(window.Hwnd, () => CreatePane(window));
             }
             catch (Exception ex)
             {
@@ -235,10 +190,19 @@ namespace Vajban.WordAddin
             }
         }
 
+        CustomTaskPane CreatePane(Word.Window window)
+        {
+            if (CtpFactory == null) { Info("ساخت پنل در این نسخهٔ ورد ممکن نشد."); return null; }
+            CustomTaskPane pane = CtpFactory.CreateCTP("Vajban.TaskPaneControl", "واج‌بان", window);
+            pane.DockPosition = MsoCTPDockPosition.msoCTPDockPositionRight;
+            try { pane.Width = Settings.PaneWidth; } catch { }
+            return pane;
+        }
+
         void HidePanes()
         {
             RememberPaneWidth();
-            foreach (CustomTaskPane pane in PanesCopy())
+            foreach (CustomTaskPane pane in _paneRegistry.Panes())
             {
                 try { pane.Visible = false; } catch { }
             }
@@ -249,7 +213,7 @@ namespace Vajban.WordAddin
             if (Settings == null) return;
             try
             {
-                foreach (CustomTaskPane pane in PanesCopy())
+                foreach (CustomTaskPane pane in _paneRegistry.Panes())
                 {
                     if (pane.Width >= 240)
                     {
@@ -264,21 +228,7 @@ namespace Vajban.WordAddin
 
         internal void ForgetControl(int hwnd)
         {
-            lock (_gate)
-            {
-                _controls.Remove(hwnd);
-                _panes.Remove(hwnd);
-            }
-        }
-
-        TaskPaneControl ControlFor(int hwnd)
-        {
-            lock (_gate)
-            {
-                TaskPaneControl c;
-                _controls.TryGetValue(hwnd, out c);
-                return c;
-            }
+            _paneRegistry.Forget(hwnd);
         }
 
         // window-close cleanup: there is no WindowBeforeClose event in the Word
@@ -292,13 +242,7 @@ namespace Vajban.WordAddin
                 {
                     try { open.Add(w.Hwnd); } catch { }
                 }
-                lock (_gate)
-                {
-                    foreach (int h in new List<int>(_panes.Keys))
-                    {
-                        if (!open.Contains(h)) { _panes.Remove(h); _controls.Remove(h); }
-                    }
-                }
+                _paneRegistry.Prune(open);
             }
             catch (Exception ex) { Log.Info("window prune failed: " + ex.Message); }
         }
@@ -307,20 +251,10 @@ namespace Vajban.WordAddin
         {
             try
             {
-                if (App != null && App.ActiveWindow != null) return ControlFor(App.ActiveWindow.Hwnd);
+                if (App != null && App.ActiveWindow != null) return _paneRegistry.ControlFor(App.ActiveWindow.Hwnd);
             }
             catch { }
             return null;
-        }
-
-        List<TaskPaneControl> ControlsCopy()
-        {
-            lock (_gate) return new List<TaskPaneControl>(_controls.Values);
-        }
-
-        List<CustomTaskPane> PanesCopy()
-        {
-            lock (_gate) return new List<CustomTaskPane>(_panes.Values);
         }
 
         // ---- moving text between Word and the pane -----------------------------
@@ -334,6 +268,12 @@ namespace Vajban.WordAddin
 
             string error = null;
             Snapshot snap = null;
+            if (mode != "document" && mode != "selection")
+            {
+                Log.Info("get text: unknown mode '" + (mode ?? "") + "'");
+                Info("نوع متن نامعتبر است؛ دوباره از ورد بگیرید.");
+                return;
+            }
             try
             {
                 snap = mode == "document"
@@ -347,7 +287,7 @@ namespace Vajban.WordAddin
                 return;
             }
             if (snap == null) { Info(error); return; }
-            Remember(snap);
+            _snapshots.Remember(snap);
             // before word-text: the pane may still ask to discard unsaved edits,
             // and a "pull cancelled" status must win over this warning
             if (snap.HasExcludedStories)
@@ -362,28 +302,25 @@ namespace Vajban.WordAddin
             // reply, even when the add-in cannot apply: the pane waits for it
             if (Settings == null)
             {
-                SendApplied(origin, false, "افزونه هنوز آماده نشده است؛ دوباره تلاش کنید.");
+                SendApplied(origin, id, false, "افزونه هنوز آماده نشده است؛ دوباره تلاش کنید.");
                 return;
             }
             if (!Settings.Enabled)
             {
-                SendApplied(origin, false, "افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
+                SendApplied(origin, id, false, "افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
                 return;
             }
-            Snapshot snap = null;
-            lock (_gate)
-            {
-                if (id != null) _snapshots.TryGetValue(id, out snap);
-            }
+            Snapshot snap;
+            _snapshots.TryGet(id, out snap);
 
             if (snap == null)
             {
-                SendApplied(origin, false, "متن مبنا پیدا نشد؛ دوباره از ورد بگیرید.");
+                SendApplied(origin, id, false, "متن مبنا پیدا نشد؛ دوباره از ورد بگیرید.");
                 return;
             }
             if (mode != snap.Mode)
             {
-                SendApplied(origin, false, "نوع متن تغییر کرده است؛ دوباره از ورد بگیرید.");
+                SendApplied(origin, id, false, "نوع متن تغییر کرده است؛ دوباره از ورد بگیرید.");
                 return;
             }
             ApplyOutcome outcome = null;
@@ -394,13 +331,13 @@ namespace Vajban.WordAddin
             catch (Exception ex)
             {
                 Log.Info("apply text failed: " + ex);
-                SendApplied(origin, false, "اعمال در ورد به خطا خورد: " + ex.Message);
+                SendApplied(origin, id, false, "اعمال در ورد به خطا خورد: " + ex.Message);
                 return;
             }
             // keep the snapshot on failure and on a no-op: the user can fix the
             // problem (or keep editing) and retry with the same pull
-            if (outcome.Ok && outcome.Changed && id != null) ForgetSnapshot(id);
-            SendApplied(origin, outcome.Ok, outcome.Message, outcome.Ok && !outcome.Changed);
+            if (outcome.Ok && outcome.Changed && id != null) _snapshots.Forget(id);
+            SendApplied(origin, id, outcome.Ok, outcome.Message, outcome.Ok && !outcome.Changed);
         }
 
         public void RequestApplyFromPane()
@@ -412,40 +349,15 @@ namespace Vajban.WordAddin
             origin.Send(Json.Msg("request-apply"));
         }
 
-        void SendApplied(TaskPaneControl origin, bool ok, string message)
+        void SendApplied(TaskPaneControl origin, string id, bool ok, string message)
         {
-            SendApplied(origin, ok, message, false);
+            SendApplied(origin, id, ok, message, false);
         }
 
-        void SendApplied(TaskPaneControl origin, bool ok, string message, bool noop)
+        void SendApplied(TaskPaneControl origin, string id, bool ok, string message, bool noop)
         {
-            if (origin != null) origin.SendApplied(ok, message, noop);
+            if (origin != null) origin.SendApplied(ok, message, noop, id);
             else Info(message);
-        }
-
-        void Remember(Snapshot snap)
-        {
-            lock (_gate)
-            {
-                if (!_snapshots.ContainsKey(snap.Id)) _snapshotOrder.Add(snap.Id);
-                _snapshots[snap.Id] = snap;
-                // evict the oldest snapshot, not whatever key the dictionary happens to enumerate first
-                while (_snapshotOrder.Count > 8)
-                {
-                    string oldest = _snapshotOrder[0];
-                    _snapshotOrder.RemoveAt(0);
-                    _snapshots.Remove(oldest);
-                }
-            }
-        }
-
-        void ForgetSnapshot(string id)
-        {
-            lock (_gate)
-            {
-                _snapshots.Remove(id);
-                _snapshotOrder.Remove(id);
-            }
         }
 
         // the pane refused a pulled text (unsaved pane edits): drop the snapshot
@@ -453,7 +365,7 @@ namespace Vajban.WordAddin
         internal void WordTextCancelled(string id)
         {
             if (id == null) return;
-            ForgetSnapshot(id);
+            _snapshots.Forget(id);
             Log.Info("pull cancelled in the pane: snapshot forgotten");
         }
 
@@ -468,7 +380,7 @@ namespace Vajban.WordAddin
             // leave another pane waiting for a result that will never arrive
             if (origin != null)
             {
-                lock (_gate)
+                lock (_releaseGate)
                 {
                     if (_checkingRelease.Contains(origin))
                     {
@@ -520,10 +432,7 @@ namespace Vajban.WordAddin
                     }
                     finally
                     {
-                        if (target != null)
-                        {
-                            lock (_gate) _checkingRelease.Remove(target);
-                        }
+                        lock (_releaseGate) _checkingRelease.Remove(target);
                     }
                 });
             }
@@ -531,7 +440,7 @@ namespace Vajban.WordAddin
             {
                 // the background check never started: clear the per-pane marker
                 // so a later check is not answered with "still checking"
-                if (target != null) lock (_gate) _checkingRelease.Remove(target);
+                lock (_releaseGate) _checkingRelease.Remove(target);
                 report("err", "بررسی نسخهٔ تازه ممکن نشد: " + ex.Message);
             }
         }
@@ -578,7 +487,7 @@ namespace Vajban.WordAddin
                         "افزونهٔ واج‌بان در ورد\n\n" +
                         "• «فعال»: روشن یا خاموش کردن افزونه.\n" +
                         "• «بررسی انتخاب» / «بررسی سند»: آوردن متن به پنل.\n" +
-                        "• «اعمال در ورد»: نوشتن اصلاح‌های پنل در سند؛ فقط بخش‌های تغییرکرده جایگزین می‌شوند و قالب‌بندی می‌ماند.\n" +
+                        "• «اعمال در ورد»: نوشتن اصلاح‌های پنل در سند؛ فقط بخش‌های تغییر کرده جایگزین می‌شوند و قالب‌بندی می‌ماند.\n" +
                         "• Alt+↓ و Alt+↑ (وقتی پنل فعال است): ایراد بعدی و قبلی.\n" +
                         "• ⚙ در پنل: ثبت به‌صورت تغییرات ردیابی، بررسی نسخهٔ تازه.\n" +
                         "• Ctrl+Z در ورد: برگشت کل یک اعمال.\n" +
@@ -608,7 +517,7 @@ namespace Vajban.WordAddin
                 + "نسخهٔ افزونه: " + PluginVersion + "\n"
                 + "موتور واج‌بان: " + InstalledVersion.CommitShort + "\n\n"
                 + "ابزاری برای بررسی و اصلاح خودکار متن فارسی، بر پایهٔ دستور خط فارسی فرهنگستان زبان و ادب فارسی.\n"
-                + "افزونهٔ ورد: github.com/MHShokuhi/vajban-word (MIT)\n"
+                + "افزونهٔ ورد: github.com/MHShokuhi/vajban-word (MITNC-1.0)\n"
                 + "موتور واج‌بان: github.com/NavidBerahmand/vajban (PolyForm Noncommercial 1.0.0)";
             MessageBox.Show(text, "دربارهٔ واج‌بان", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
@@ -630,6 +539,19 @@ namespace Vajban.WordAddin
             Info("افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
             return false;
         }
+    }
+
+    // Keep in sync with src\WordAddin\Ribbon.xml: Word calls back with these ids.
+    static class RibbonIds
+    {
+        public const string ToggleEnabled = "ToggleEnabled";
+        public const string ShowPane = "ShowPane";
+        public const string CheckSelection = "CheckSelection";
+        public const string CheckDocument = "CheckDocument";
+        public const string ApplyToWord = "ApplyToWord";
+        public const string CheckRelease = "CheckRelease";
+        public const string Help = "Help";
+        public const string About = "About";
     }
 
     static class RibbonXml

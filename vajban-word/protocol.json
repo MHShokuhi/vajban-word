@@ -1,0 +1,61 @@
+{
+  "description": "The Word pane (C#) <-> page bridge (JS) postMessage protocol: the single table of message types, their direction and payload fields. build.ps1 checks it against TaskPaneControl.cs / Connect.cs and ui/bridge.js. Fields are the ones a side actually reads or writes; values a sender includes but no receiver consumes (release.name, the debug ok/hasSnapshot diagnostics) are intentionally not listed.",
+  "messages": [
+    { "type": "ready", "direction": "js->pane", "fields": [] },
+    { "type": "get-text", "direction": "js->pane", "fields": [
+      { "name": "mode", "type": "string", "required": true }
+    ] },
+    { "type": "apply-text", "direction": "js->pane", "fields": [
+      { "name": "id", "type": "string", "required": true },
+      { "name": "mode", "type": "string", "required": true },
+      { "name": "text", "type": "string", "required": true }
+    ] },
+    { "type": "set-enabled", "direction": "js->pane", "fields": [
+      { "name": "enabled", "type": "boolean", "required": true }
+    ] },
+    { "type": "set-tracked", "direction": "js->pane", "fields": [
+      { "name": "tracked", "type": "boolean", "required": true }
+    ] },
+    { "type": "check-release", "direction": "js->pane", "fields": [] },
+    { "type": "open-url", "direction": "js->pane", "fields": [
+      { "name": "url", "type": "string", "required": true }
+    ] },
+    { "type": "debug", "direction": "js->pane", "fields": [
+      { "name": "event", "type": "string", "required": true },
+      { "name": "length", "type": "number", "required": false }
+    ] },
+    { "type": "word-text-cancelled", "direction": "js->pane", "fields": [
+      { "name": "id", "type": "string", "required": true }
+    ] },
+    { "type": "word-text", "direction": "pane->js", "fields": [
+      { "name": "id", "type": "string", "required": true },
+      { "name": "mode", "type": "string", "required": true },
+      { "name": "text", "type": "string", "required": true }
+    ] },
+    { "type": "state", "direction": "pane->js", "fields": [
+      { "name": "enabled", "type": "boolean", "required": true },
+      { "name": "tracked", "type": "boolean", "required": true },
+      { "name": "version", "type": "string", "required": true },
+      { "name": "commit", "type": "string", "required": true }
+    ] },
+    { "type": "status", "direction": "pane->js", "fields": [
+      { "name": "text", "type": "string", "required": true },
+      { "name": "kind", "type": "string", "required": true }
+    ] },
+    { "type": "applied", "direction": "pane->js", "fields": [
+      { "name": "ok", "type": "boolean", "required": true },
+      { "name": "message", "type": "string", "required": true },
+      { "name": "noop", "type": "boolean", "required": false },
+      { "name": "id", "type": "string", "required": false }
+    ] },
+    { "type": "release", "direction": "pane->js", "fields": [
+      { "name": "version", "type": "string", "required": true },
+      { "name": "url", "type": "string", "required": true }
+    ] },
+    { "type": "release-status", "direction": "pane->js", "fields": [
+      { "name": "kind", "type": "string", "required": true },
+      { "name": "message", "type": "string", "required": true }
+    ] },
+    { "type": "request-apply", "direction": "pane->js", "fields": [] }
+  ]
+}

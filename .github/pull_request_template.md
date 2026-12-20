@@ -24,4 +24,4 @@
 - [ ] I did not edit `vajban-src/` (it is a synced upstream snapshot), or this is an upstream sync PR.
 - [ ] I did not commit build output (`dist/`, `ui/*`, `lib/`, `.build/`) or the generated release zip.
 - [ ] I updated the README if the behavior or setup changed.
-- [ ] My change is licensed under the same terms as the folder it touches (MIT for the add-in).
+- [ ] My change is licensed under the same terms as the folder it touches (MITNC-1.0 for the add-in).

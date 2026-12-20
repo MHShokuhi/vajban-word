@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Replaces vajban-src with the latest MHShokuhi/vajban snapshot (no upstream git history).
 
@@ -30,7 +30,9 @@ try {
     git -c core.autocrlf=false -c core.eol=lf clone --depth 1 https://github.com/MHShokuhi/vajban.git $tmp
     if ($LASTEXITCODE -ne 0) { throw 'git clone failed' }
     $sha = (git -C $tmp rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $sha) { throw 'git rev-parse failed in the cloned upstream repository' }
     $date = (git -C $tmp log -1 --format=%cI).Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $date) { throw 'git log failed in the cloned upstream repository' }
 
     # stage beside the target, then swap: a failed copy must not leave a half vajban-src
     $rootDir = Split-Path -Parent $target

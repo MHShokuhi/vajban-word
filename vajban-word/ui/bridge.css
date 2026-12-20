@@ -54,7 +54,6 @@
 }
 #vjb-switch input:checked + .vjb-track { background: var(--ok, #3d6b34); }
 #vjb-switch input:checked + .vjb-track::after { transform: translateX(-14px); }
-:root[dir="ltr"] #vjb-switch input:checked + .vjb-track::after { transform: translateX(14px); }
 #vjb-status { margin-top: 4px; min-height: 0; color: var(--muted, #666a56); white-space: pre-wrap; }
 #vjb-status:empty { display: none; }
 #vjb-status.vjb-ok { color: var(--ok, #3d6b34); }
