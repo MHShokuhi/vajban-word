@@ -781,8 +781,19 @@ if ($Test) {
     foreach ($h in $lfHashes) { if ($cspMeta.Value.IndexOf($h) -lt 0) { throw "the CSP meta does not allow the inline script hash $h" } }
 
     Write-Host 'testing the shared PowerShell helpers ...'
-    if (Get-Module -ListAvailable -Name Pester) {
-        $pesterResult = Invoke-Pester -Script (Join-Path $here 'tests\VajbanCommon.Tests.ps1') -PassThru
+    $pester = Get-Module -ListAvailable -Name Pester | Sort-Object Version -Descending | Select-Object -First 1
+    if ($pester) {
+        # Pester 5 dropped -Script and changed the result object; keep both APIs
+        if ($pester.Version.Major -ge 5) {
+            $pesterConfig = New-PesterConfiguration
+            $pesterConfig.Run.Path = (Join-Path $here 'tests\VajbanCommon.Tests.ps1')
+            $pesterConfig.Run.PassThru = $true
+            $pesterConfig.Output.Verbosity = 'Normal'
+            $pesterResult = Invoke-Pester -Configuration $pesterConfig
+        }
+        else {
+            $pesterResult = Invoke-Pester -Script (Join-Path $here 'tests\VajbanCommon.Tests.ps1') -PassThru
+        }
         if ($pesterResult.FailedCount -gt 0) { throw "the VajbanCommon tests failed ($($pesterResult.FailedCount) of $($pesterResult.TotalCount))" }
     }
     else {
