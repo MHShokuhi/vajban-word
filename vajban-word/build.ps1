@@ -313,6 +313,8 @@ if (-not $SkipWeb) {
 #   default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline';
 #   img-src 'self' data:; font-src 'self' data:; connect-src 'self';
 #   object-src 'none'; base-uri 'none'; form-action 'none'
+# (since 1.25.5 the page loads app.js in parts and runs them as one Blob; when the
+# HTML does that, script-src also allows blob:, which only the page itself can make)
 # form-action does not fall back to default-src: without it a form or a
 # navigation could replace the pane with a remote page.
 # 'unsafe-inline' for styles is needed: the page ships its CSS in <style>
@@ -347,6 +349,7 @@ if ($inlineHandlers.Count -gt 0) {
 if ($markup -match '<script[^>]*\ssrc\s*=\s*"data:') { throw 'index.html loads a data: script; the CSP would block it' }
 
 $scriptSrc = "'self'"
+if ($html -match 'createObjectURL\s*\(\s*new\s+Blob') { $scriptSrc += ' blob:' }
 foreach ($h in Get-InlineScriptHashes $html) { $scriptSrc += " '$h'" }
 $csp = "default-src 'self'; script-src $scriptSrc; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
 
@@ -779,6 +782,7 @@ if ($Test) {
     if ($lfHashes.Count -eq 0) { throw 'index.html has no inline scripts to hash' }
     if (($lfHashes -join ' ') -ne ($crlfHashes -join ' ')) { throw 'the CSP hashes change on a CRLF checkout: normalize the HTML before hashing' }
     foreach ($h in $lfHashes) { if ($cspMeta.Value.IndexOf($h) -lt 0) { throw "the CSP meta does not allow the inline script hash $h" } }
+    if ($cspHtml -match 'createObjectURL\s*\(\s*new\s+Blob' -and $cspMeta.Value -notmatch "\bscript-src[^;]*\bblob:") { throw 'index.html runs a Blob script; the CSP meta script-src must allow blob:' }
 
     Write-Host 'testing the shared PowerShell helpers ...'
     $pester = Get-Module -ListAvailable -Name Pester | Sort-Object Version -Descending | Select-Object -First 1
