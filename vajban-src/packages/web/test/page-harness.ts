@@ -13,6 +13,7 @@ const { build } = require("esbuild");
 
 const WEB = path.resolve(__dirname, "..");
 const LEXICON = path.join(WEB, "..", "textlint-rule-preset-farhangestan", "src", "dict", "spelling-lexicon.json");
+const KASRA = path.join(path.dirname(LEXICON), "kasra.json");
 const HOOK = `
 (window as any).__vajban = {
     check, noPingPong, applyFix, undoAuto, setCaret, caret, learn, personal, input,
@@ -32,7 +33,7 @@ function bundleText(): Promise<string> {
         conditions: ["vajban-source"],
         define: { "process.env.NODE_ENV": '"production"' },
         alias: { "node:assert": path.join(WEB, "src/shims/assert.js"), assert: path.join(WEB, "src/shims/assert.js") },
-        plugins: [{ name: "lazy-lexicon", setup(b: any) { b.onResolve({ filter: /spelling-lexicon\.json$/ }, () => ({ path: path.join(WEB, "src/shims/empty-lexicon.json") })); } }],
+        plugins: [{ name: "lazy-lexicon", setup(b: any) { b.onResolve({ filter: /(?:spelling-lexicon|kasra)\.json$/ }, () => ({ path: path.join(WEB, "src/shims/empty-lexicon.json") })); } }],
         logLevel: "silent"
     }).then((r: any) => r.outputFiles[0].text as string);
     return bundle!;
@@ -54,7 +55,7 @@ export type Page = {
 export const CHECKING = "در حال بررسی…";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function openPage(opts: { draft?: string; storage?: Record<string, string>; lexicon?: boolean } = {}): Promise<Page> {
+export async function openPage(opts: { draft?: string; storage?: Record<string, string>; lexicon?: boolean; kasra?: boolean | Promise<void> } = {}): Promise<Page> {
     const html = "<!doctype html><html><head></head>" + fs.readFileSync(path.join(WEB, "index.html"), "utf8").replace(/<script src="app\.js"[^>]*><\/script>/, "") + "</html>";
     const dom = new JSDOM(html, { url: "https://vajban.test/", runScripts: "outside-only", pretendToBeVisual: true });
     const w = dom.window;
@@ -64,7 +65,8 @@ export async function openPage(opts: { draft?: string; storage?: Record<string, 
     const lexicon = opts.lexicon ? JSON.parse(fs.readFileSync(LEXICON, "utf8")) : null;
     let served: () => void = () => undefined;
     const lexiconServed = new Promise<void>((r) => (served = r));
-    w.fetch = async (u: string) => (lexicon && /lexicon/.test(u) ? { ok: true, json: async () => (setTimeout(served, 0), lexicon) } : { ok: false, status: 404 });
+    const kasra = opts.kasra ? JSON.parse(fs.readFileSync(KASRA, "utf8")) : null;
+    w.fetch = async (u: string) => (kasra && /kasra/.test(u) ? { ok: true, json: async () => (await opts.kasra, kasra) } : lexicon && /lexicon/.test(u) ? { ok: true, json: async () => (setTimeout(served, 0), lexicon) } : { ok: false, status: 404 });
     w.vajbanLoad = { done: false, finish() { this.done = true; } };
     if (opts.draft) w.localStorage.setItem("vajban:draft", opts.draft);
     for (const [k, v] of Object.entries(opts.storage ?? {})) w.localStorage.setItem(k, v);
@@ -102,14 +104,12 @@ export async function openPage(opts: { draft?: string; storage?: Record<string, 
 }
 
 /** The loader script of index.html (the veil, and since 1.6.18 its error path) run on its own. */
-export function loaderPage(): any {
+export function loaderPage(setup?: (w: any) => void): any {
     const src = fs.readFileSync(path.join(WEB, "index.html"), "utf8");
     const html = "<!doctype html><html><head></head>" + src.replace(/<script src="app\.js"[^>]*><\/script>/, "") + "</html>";
     const dom = new JSDOM(html, { url: "https://vajban.test/", runScripts: "outside-only", pretendToBeVisual: true });
-    const loader = [...dom.window.document.querySelectorAll("script")]
-        .filter((s) => !s.src)
-        .map((s) => s.textContent ?? "")
-        .find((s) => /vajbanLoad/.test(s));
+    const loader = [...dom.window.document.scripts].map((s: any) => s.textContent ?? "").find((s) => /vajbanLoad/.test(s));
+    if (setup) setup(dom.window);
     dom.window.eval(loader);
     return dom.window;
 }

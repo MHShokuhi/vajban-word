@@ -10,7 +10,6 @@
   try { document.documentElement.dataset.theme = localStorage.getItem("vajban:theme") || localStorage.getItem("dorostnevis:theme") || "light"; }
   catch (e) { document.documentElement.dataset.theme = "light"; }
 </script>
-<script src="app.js" defer charset="utf-8"></script>
 <style>
   /* Vazirmatn (OFL), self-hosted since 1.6.16: Google Fonts is filtered or slow in Iran and its stylesheet blocked the first paint */
   @font-face { font-family: "Vazirmatn"; font-style: normal; font-weight: 400; font-display: swap; src: url(/fonts/vazirmatn-arabic-400.woff2) format("woff2"); unicode-range: U+0600-06FF, U+0750-077F, U+08A0-08FF, U+200C-200F, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FEFC; }
@@ -164,6 +163,8 @@
   .summary:empty { display: none; }
   .status-row { display: flex; flex-wrap: wrap; gap: 2px 16px; align-items: baseline; min-height: 1.4em; }
   .status { color: var(--ok); font-size: 0.85rem; margin: 0; }
+  .counter { margin-inline-start: auto; color: var(--muted); font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+  .counter.full { color: #b20707; }
   /* 1.6.15: the notice of an automatic batch, at the top of the sheet (the owner: «تو چشم باشه»); stays until the next edit */
   .autofix {
     order: -1; flex: 1 1 100%; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px;
@@ -189,6 +190,9 @@
   .loading-bar { position: absolute; inset: 0; background: var(--lapis); transform-origin: right center; transform: scaleX(0); transition: transform .25s ease-out; border-radius: 3px; }
   .loading.indeterminate .loading-bar { inset: 0 auto 0 0; width: 35%; transform: none; animation: loading-slide 1.3s ease-in-out infinite; }
   @keyframes loading-slide { from { right: -35%; left: auto; } to { right: 100%; left: auto; } }
+  /* 1.25.5: when the rules do not arrive, the card says so and offers «دوباره» (the veil itself lets taps through) */
+  .loading-retry { pointer-events: auto; justify-self: center; }
+  .loading-retry[hidden] { display: none; }
   @media (prefers-reduced-motion: reduce) { .loading, .loading-bar { transition: none; } .loading.indeterminate .loading-bar { animation-duration: 3s; } }
   .autofix .autofix-icon { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: var(--paper); }
   .autofix .autofix-text { flex: 1 1 auto; min-width: 0; }
@@ -464,10 +468,11 @@
     </div>
     <div class="editor" id="editor">
       <div id="text" class="text" dir="rtl" role="textbox" aria-multiline="true" contenteditable="true" spellcheck="false" autocapitalize="off" autocorrect="off" aria-label="متن برای بررسی" data-placeholder="متن فارسی را اینجا بنویسید یا بچسبانید…"></div>
-      <div class="loading indeterminate" id="loading" aria-hidden="true" hidden><div class="loading-card" role="progressbar" aria-label="در حال آماده‌سازی واج‌بان"><span class="loading-text">در حال آماده‌سازی واج‌بان…</span><span class="loading-track"><span class="loading-bar" id="loading-bar"></span></span></div></div>
+      <div class="loading indeterminate" id="loading" aria-hidden="true" hidden><div class="loading-card" role="progressbar" aria-label="در حال آماده‌سازی واج‌بان"><span class="loading-text">در حال آماده‌سازی واج‌بان…</span><span class="loading-track"><span class="loading-bar" id="loading-bar"></span></span><button type="button" class="btn btn-small loading-retry" id="loading-retry" hidden>دوباره</button></div></div>
     </div>
     <div class="status-row">
       <p class="status" id="status" role="status"></p>
+      <span class="counter" id="counter" title="بیشترین اندازۀ متن"></span>
     </div>
     <details class="changes" id="changes" hidden>
       <summary>چه چیزهایی عوض شد</summary>
@@ -509,6 +514,7 @@
     <nav class="foot-links" aria-label="پیوندهای واج‌بان">
       <a href="/about">دربارۀ واج‌بان</a>
       <a href="/support">پشتیبانی</a>
+      <a href="/support#gdocs">افزونۀ گوگل داکس™</a>
       <a href="/privacy">حریم خصوصی</a>
       <a href="/terms">شرایط استفاده</a>
     </nav>
@@ -544,16 +550,25 @@
 <div class="pop" id="popover" role="dialog" aria-label="توضیح ایراد" hidden></div>
 
 <script>
-  // 1.6.16: while app.js (≈5 MB raw, 1 MB over the wire) comes, the editor is veiled with a moving bar; app.ts lifts the
-  // veil after its first check (window.vajbanLoad.finish). app.js stays a plain deferred script: the browser compiles it
-  // while it downloads (counting its bytes with fetch made the first check about a second later). The veil shows only if
-  // app.js is still on its way after 300 ms: from the cache it never shows. The lexicon is not waited for.
+  // 1.6.16: while the rules come (app.js, ≈5 MB raw, 1.15 MB over the wire), the editor is veiled; app.ts lifts the veil
+  // after its first check (window.vajbanLoad.finish). The veil shows only if the rules are still on their way after
+  // 300 ms: from the cache it never shows. The lexicon is not waited for.
+  // 1.25.5: a visitor in Iran saw the bar move for good: one long download that stalls or is cut never ends, and a cut
+  // one starts again from nothing. So the build splits app.js into parts (L.parts, each ≈100–150 KB over the wire,
+  // immutable): they come a few at a time, a part that brings nothing for 15 s is dropped and asked for again (four
+  // tries), the bar shows how much has come, and when a part still does not come the card says so and «دوباره» asks
+  // again for only what is missing. Then the parts run as one script. Without parts (the plain build) or without fetch,
+  // app.js is loaded as before.
   (function () {
     var L = (window.vajbanLoad = { done: false });
     var box = document.getElementById("loading");
+    var text = box && box.querySelector(".loading-text");
+    var bar = document.getElementById("loading-bar");
+    var retry = document.getElementById("loading-retry");
+    var arrived = false;
     var timer = setTimeout(function () {
       var e = performance.getEntriesByType && performance.getEntriesByType("resource").filter(function (r) { return /\/app\.js/.test(r.name); })[0];
-      if (!L.done && !(e && e.responseEnd > 0)) box.hidden = false;
+      if (!L.done && !arrived && !(e && e.responseEnd > 0)) box.hidden = false;
     }, 300);
     L.finish = function () {
       L.done = true; clearTimeout(timer);
@@ -567,7 +582,8 @@
       var st = document.getElementById("status");
       if (st) st.textContent = "واج‌بان بار نشد؛ صفحه را دوباره باز کنید.";
     };
-    var fromApp = function (s) { return /\/app\.js(?:[?#]|$)/.test(s || ""); };
+    var blobUrl = "";
+    var fromApp = function (s) { return /\/app\.js(?:[?#]|$)/.test(s || "") || (!!blobUrl && s === blobUrl); };
     window.addEventListener("error", function (e) {
       var t = e.target;
       // a script that could not be fetched (capture: the error of an element does not bubble)
@@ -575,5 +591,102 @@
       // a script that threw while it ran
       else if (fromApp(e.filename)) L.fail();
     }, true);
+    var run = function (src) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.charset = "utf-8";
+      document.body.appendChild(s);
+    };
+    var cfg = window.vajbanParts;
+    if (!cfg || !cfg.parts || !cfg.parts.length || !window.fetch || !window.Blob || !window.URL || !URL.createObjectURL) {
+      run(cfg && cfg.app ? cfg.app : "app.js");
+      return;
+    }
+    var STALL = cfg.stall || 15000, TRIES = 4, AT_ONCE = 3;
+    var parts = cfg.parts, sizes = cfg.sizes, n = parts.length, total = 0;
+    for (var i = 0; i < n; i++) total += sizes[i];
+    var got = [], have = [], tries = [], inFlight = [], wait = [], busy = 0, stopped = false, slow = false, t0 = Date.now();
+    for (i = 0; i < n; i++) { got[i] = null; have[i] = 0; tries[i] = 0; inFlight[i] = false; wait[i] = 0; }
+    var fa = function (k) { return String(k).replace(/[0-9]/g, function (d) { return "۰۱۲۳۴۵۶۷۸۹"[d]; }); };
+    var show = function () {
+      var sum = 0;
+      for (var j = 0; j < n; j++) sum += got[j] !== null ? sizes[j] : Math.min(have[j], sizes[j]);
+      var p = Math.floor((sum / total) * 100);
+      if (sum > 0) box.classList.remove("indeterminate");
+      bar.style.transform = "scaleX(" + sum / total + ")";
+      var card = box.querySelector(".loading-card");
+      if (card) card.setAttribute("aria-valuenow", String(p));
+      if (!slow && Date.now() - t0 > 20000) slow = true;
+      if (text && !stopped) text.textContent = "در حال آماده‌سازی واج‌بان… " + fa(p) + "٪" + (slow ? " (اتصال کند است؛ صبر کنید)" : "");
+    };
+    var tick = setInterval(function () { if (L.done) clearInterval(tick); else if (!arrived) show(); }, 1000);
+    var gaveUp = function () {
+      if (stopped) return;
+      stopped = true;
+      box.hidden = false;
+      if (text) text.textContent = "بار شدن واج‌بان کامل نشد؛ اتصال قطع شد یا خیلی کند است.";
+      retry.hidden = false;
+    };
+    retry.addEventListener("click", function () {
+      retry.hidden = true; stopped = false; slow = false; t0 = Date.now();
+      for (var j = 0; j < n; j++) if (got[j] === null) { tries[j] = 0; wait[j] = 0; }
+      show(); pump();
+    });
+    var fetchPart = function (k) {
+      busy++; tries[k]++; have[k] = 0; inFlight[k] = true;
+      var ctl = window.AbortController ? new AbortController() : null;
+      var dog = null;
+      var watch = function () {
+        clearTimeout(dog);
+        dog = setTimeout(function () { if (ctl) ctl.abort(); else done(new Error("stall")); }, STALL);
+      };
+      var ended = false;
+      var done = function (err, body) {
+        if (ended) return;
+        ended = true; clearTimeout(dog); busy--; inFlight[k] = false;
+        if (!err) { got[k] = body; have[k] = sizes[k]; }
+        else if (tries[k] >= TRIES) { have[k] = 0; gaveUp(); }
+        else { have[k] = 0; wait[k] = Date.now() + 1000 * tries[k]; setTimeout(pump, 1000 * tries[k] + 10); return; }
+        show(); pump();
+      };
+      watch();
+      fetch(parts[k], ctl ? { signal: ctl.signal } : {}).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        watch();
+        if (!r.body || !r.body.getReader || !window.TextDecoder) return r.text();
+        var rd = r.body.getReader(), dec = new TextDecoder("utf-8"), out = [], count = 0;
+        var step = function () {
+          return rd.read().then(function (c) {
+            if (c.done) { out.push(dec.decode()); return out.join(""); }
+            count += c.value.length; have[k] = count; watch();
+            out.push(dec.decode(c.value, { stream: true }));
+            return step();
+          });
+        };
+        return step();
+      }).then(function (body) {
+        // a part must come whole: its length in bytes is known (a cut response can still look like an end)
+        if (window.TextEncoder && new TextEncoder().encode(body).length !== sizes[k]) throw new Error("short");
+        done(null, body);
+      }).then(null, function (err) { done(err || new Error("x")); });
+    };
+    var pump = function () {
+      if (stopped || arrived) return;
+      var all = true;
+      for (var j = 0; j < n; j++) if (got[j] === null) { all = false; break; }
+      if (all) {
+        arrived = true; clearInterval(tick);
+        bar.style.transform = "scaleX(1)";
+        blobUrl = URL.createObjectURL(new Blob(got, { type: "text/javascript;charset=utf-8" }));
+        got = null;
+        run(blobUrl);
+        return;
+      }
+      for (j = 0; j < n && busy < AT_ONCE; j++) {
+        var k = j;
+        if (got[k] === null && !inFlight[k] && tries[k] < TRIES && Date.now() >= wait[k]) fetchPart(k);
+      }
+    };
+    pump();
   })();
 </script>

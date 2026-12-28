@@ -11,7 +11,7 @@
  * Without a convincing suggestion the word is not reported: unknown names
  * are common, typos with an obvious correction are what is worth showing.
  */
-import { isKnown } from "./words";
+import { isKnown, pronouncedHe } from "./words";
 import { verbForm } from "../rules/mi-prefix";
 import { gozarCorrection, gozarRight } from "../rules/gozar";
 import lexiconData from "../dict/spelling-lexicon.json";
@@ -85,6 +85,8 @@ let LILAK = new Set<string>();
  * Lilak counts in the spelling checks only (spellingCheck, nonwordFix, unaccounted): it has rare verb forms and pieces
  * («ابوا»، «لولید») that would change what the other rules (ZWJ, OCR) read as a word.
  */
+/** Words judged right one by one (1.29.0; scripts/spelling/judged-pasban.tsv): no rule takes them apart («بکس» is no «به کس»). */
+let RIGHT = new Set<string>();
 let lilakOn = false;
 function withLilak<T>(f: () => T): T {
     const was = lilakOn;
@@ -95,14 +97,15 @@ function withLilak<T>(f: () => T): T {
         lilakOn = was;
     }
 }
-export function loadSpellingLexicon(data: { buckets: Record<string, string>; accept?: string; encyclopedic?: string; namefirst?: string; lilak?: string; judged?: string }): void {
+export function loadSpellingLexicon(data: { buckets: Record<string, string>; accept?: string; encyclopedic?: string; namefirst?: string; lilak?: string; judged?: string; right?: string }): void {
     const m = new Map<string, number>();
     for (const [b, words] of Object.entries(data.buckets)) {
         if (!words) continue;
         for (const w of words.split(" ")) m.set(w, Number(b));
     }
     LEX = m;
-    ACCEPT = new Set(data.accept ? data.accept.split(" ") : []);
+    RIGHT = new Set(data.right ? data.right.split(" ") : []);
+    ACCEPT = new Set([...(data.accept ? data.accept.split(" ") : []), ...RIGHT]);
     // (a form the book's lists correct is no word, whatever Lilak has)
     LILAK = new Set(data.lilak ? data.lilak.split(" ").filter((w) => !LISTED.has(w)) : []);
     ENCYCLOPEDIC = new Set(data.encyclopedic ? data.encyclopedic.split(" ") : []);
@@ -117,8 +120,19 @@ export function judgedFix(raw: string): string | null {
     return JUDGED.has(w) ? (JUDGED.get(w) ?? "") : null;
 }
 
+const RIGHT_ENDING = /\u200c?(?:های|هایی|ها|ی|م|ت|ش|مان|تان|شان)$/;
+/** A word judged right (1.29.0), alone or with an ending: «بکس»، «بقالی‌ها»، «باتربیتی». */
+export function judgedRight(raw: string): boolean {
+    if (!lex()) return false;
+    const w = normalize(raw);
+    if (RIGHT.has(w)) return true;
+    // (a short one only in the plural: «بکسی» is «به کسی» in old print)
+    const stem = w.replace(RIGHT_ENDING, "");
+    return RIGHT.has(stem) && (stem.length > 3 || /ها/.test(w.slice(stem.length)));
+}
+
 function lex(): Map<string, number> | null {
-    if (!LEX && (lexiconData as { buckets?: Record<string, string> }).buckets) loadSpellingLexicon(lexiconData as { buckets: Record<string, string>; accept?: string; encyclopedic?: string; namefirst?: string; judged?: string });
+    if (!LEX && (lexiconData as { buckets?: Record<string, string> }).buckets) loadSpellingLexicon(lexiconData as { buckets: Record<string, string>; accept?: string; encyclopedic?: string; namefirst?: string; judged?: string; right?: string });
     return LEX;
 }
 
@@ -1030,7 +1044,7 @@ function pairInWord(word: string, i: number): boolean {
     return false;
 }
 
-export function doubledTypo(word: string, vowelsToo = true): string | null {
+export function doubledTypo(word: string, vowelsToo = true, spokenHe = false): string | null {
     if (!/^[آ-ی]+$/.test(word) || /([آ-ی])\1\1/.test(word) || !/([آ-ی])\1/.test(word)) return null;
     const b = corpusBucket(word);
     if (b === null || b >= 0 || isKnown(word) || verbForm(word) || ACCEPT.has(word) || NAMES.has(word) || LISTED.has(word)) return null;
@@ -1040,6 +1054,9 @@ export function doubledTypo(word: string, vowelsToo = true): string | null {
         if (c !== word[i + 1]) continue;
         // an ending after the same letter («سهامم» my shares), a prefix before it («ببرد»، «ننوشت»، «ممکن»)
         if (i + 2 === word.length && "متشین".includes(c)) return null;
+        // the spoken «ه» (is) after a pronounced one: «شبیهه»، «متوجهه»، «اشتباهه» (1.29.0); `spokenHe`: in a spoken
+        // sentence or closing its clause (a written «توجهه کنید» is the slip)
+        if (spokenHe && i + 2 === word.length && c === "ه" && pronouncedHe(word.slice(0, -1))) return null;
         // and «و» joined to a word that starts with «و» («ووطن» is «و وطن»)
         if (i === 0 && "بنمو".includes(c)) return null;
         // «اال»: «لا» turned round (copied from a PDF: «باال» is «بالا»), not an «ا» too many

@@ -108,6 +108,8 @@ module.exports = { ...page, loadSpellingLexicon() {} };`
         b.onLoad({ filter: /^fs$/, namespace: "vajban-edge" }, () => ({ contents: `export async function readFile() { return "null"; }` }));
         b.onResolve({ filter: /^node:path$/ }, () => ({ path: "path", namespace: "vajban-edge" }));
         b.onLoad({ filter: /^path$/, namespace: "vajban-edge" }, () => ({ contents: `export function join(...p) { return p.join("/"); }` }));
+        // 1.30.0: the network for «کتابه من» (1.4 MB) is left out: the bot has a few MB of memory to spare; those words get no card there
+        b.onResolve({ filter: /[/\\]kasra\.json$/ }, () => ({ path: join(WEB, "src/shims/empty-lexicon.json") }));
         // every data file (the dictionaries, the models, the lexicon) is a data module beside the bundle
         b.onResolve({ filter: /[/\\]dict[/\\][^/\\]+\.json$/ }, (a) => ({ path: dataModule(a.path.startsWith("/") ? a.path : join(a.resolveDir, a.path)), external: true }));
     }

@@ -26,7 +26,7 @@ import { START, END, LETTER, LETTER_RANGE, ZWNJ, isNonJoining } from "../util/pe
 import { isKnown, isDictionaryWord, BOOK_JOINED } from "../util/words";
 import { verbForm } from "./mi-prefix";
 import { missingMadd } from "../util/madd";
-import { corpusBucket } from "../util/speller";
+import { corpusBucket, judgedRight } from "../util/speller";
 import { registerSegments, spokenAt } from "../util/colloquial";
 import commonNouns from "../dict/hazm-common-nouns.json";
 import compounds from "../dict/compounds.json";
@@ -330,6 +330,7 @@ export default createPatternRule(() => ({
             // «آنروز»، «بهبرادرم»
             pattern: new RegExp(`${START}(?:این|آن|به)${LETTER}{2,}(?=${ZWNJ}|${END})`, "g"),
             check: (m) => {
+                if (judgedRight(m[0])) return null;
                 const prev = tail(m.input, m.index, /[ \u200c]/, /\p{L}/u).match(/(\p{L}+)[ \u200c]*$/u)?.[1] ?? "";
                 const next = m.input.slice(m.index + m[0].length).match(/^ +(\p{L}[\p{L}\u200c]*)/u)?.[1] ?? "";
                 return joinedWord(m[0], prev, next);

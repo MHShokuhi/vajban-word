@@ -5,7 +5,7 @@
 // - a full HTML document around index.html (claude.ai adds that wrapper itself);
 // - cache headers.
 import { createDecipheriv } from "node:crypto";
-import { readFileSync, writeFileSync, existsSync, copyFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, copyFileSync, mkdirSync } from "node:fs";
 
 await import("./build.mjs");
 const here = (p) => new URL(p, import.meta.url);
@@ -32,6 +32,25 @@ const appBytes = readFileSync(here("./dist/app.js"));
 const lexBytes = readFileSync(here("./dist/spelling-lexicon.json"));
 const hash = createHash("sha256").update(appBytes).digest("hex").slice(0, 10);
 const lexHash = createHash("sha256").update(lexBytes).digest("hex").slice(0, 10);
+const kasraHash = createHash("sha256").update(readFileSync(here("./dist/kasra.json"))).digest("hex").slice(0, 10);
+// 1.25.5: app.js in parts of 250,000 letters (≈400 KB raw, ≈100 KB over the wire), app/<hash>-<n>.js, served immutable: one
+// long download that stalls or is cut (seen from Iran) only costs the part it was on. Cut between letters, never inside
+// one (a UTF-16 pair stays whole), so every part is valid UTF-8 and the parts joined are app.js byte for byte.
+const appText = appBytes.toString("utf8");
+const PART = 250_000;
+const appParts = [];
+mkdirSync(here("./dist/app/"), { recursive: true });
+for (let at = 0, n = 0; at < appText.length; n++) {
+    let end = Math.min(appText.length, at + PART);
+    if (end < appText.length && /[\uDC00-\uDFFF]/.test(appText[end])) end++;
+    const bytes = Buffer.from(appText.slice(at, end), "utf8");
+    const name = `app/${hash}-${n}.js`;
+    writeFileSync(here(`./dist/${name}`), bytes);
+    appParts.push({ name, size: bytes.length });
+    at = end;
+}
+if (!Buffer.concat(appParts.map((p) => readFileSync(here(`./dist/${p.name}`)))).equals(appBytes)) throw new Error("app.js parts do not join to app.js");
+console.log(`app.js in ${appParts.length} parts`);
 // the version shown at the foot of every page (package.json), in Persian digits
 const pkg = JSON.parse(readFileSync(here("./package.json"), "utf8"));
 const version = pkg.version.replace(/[0-9]/g, (d) => "۰۱۲۳۴۵۶۷۸۹"[d]);
@@ -71,10 +90,12 @@ function writePage(src, out, { description, url }) {
     let page = readFileSync(here(src), "utf8").replaceAll("{{VERSION}}", version);
     for (const [k, v] of Object.entries(ACC)) page = page.replaceAll(k, v);
     if (src === "./index.html") {
-        page = page.replace(/src="app\.js"/, `src="app.js?v=${hash}"`);
-        if (!page.includes(`app.js?v=${hash}`)) throw new Error("index.html: the app.js script tag was not found");
+        // 1.25.5: the loader of index.html fetches app.js in parts (below), app.js itself only without fetch
+        const cfg = JSON.stringify({ app: `app.js?v=${hash}`, parts: appParts.map((p) => p.name), sizes: appParts.map((p) => p.size) });
+        page = page.replace("var cfg = window.vajbanParts;", `var cfg = ${cfg};`);
+        if (!page.includes(`var cfg = ${cfg};`)) throw new Error("index.html: the loader's parts were not found");
         // the lexicon's versioned name, for app.ts
-        page = page.replace("window.vajbanLoad = { done: false }", `window.vajbanLoad = { done: false, lex: "spelling-lexicon.json?v=${lexHash}" }`);
+        page = page.replace("window.vajbanLoad = { done: false }", `window.vajbanLoad = { done: false, lex: "spelling-lexicon.json?v=${lexHash}", kasra: "kasra.json?v=${kasraHash}" }`);
         if (!page.includes(`spelling-lexicon.json?v=${lexHash}`)) throw new Error("index.html: the loader was not found");
     }
     if (/\{\{[A-Z_]+\}\}/.test(page)) throw new Error(`${src}: a placeholder was left: ${page.match(/\{\{[A-Z_]+\}\}/)[0]}`);
@@ -165,7 +186,11 @@ writeFileSync(here("./dist/_headers"), `/manifest.webmanifest
   Cache-Control: public, max-age=604800
 /app.js
   Cache-Control: public, max-age=31536000, immutable
+/app/*
+  Cache-Control: public, max-age=31536000, immutable
 /spelling-lexicon.json
+  Cache-Control: public, max-age=31536000, immutable
+/kasra.json
   Cache-Control: public, max-age=31536000, immutable
 /kahroba.woff2
   Cache-Control: public, max-age=31536000, immutable

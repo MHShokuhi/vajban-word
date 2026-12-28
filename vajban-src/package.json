@@ -11,11 +11,15 @@
     "test:pack": "node scripts/pack-smoke.mjs"
   },
   "overrides": {
-    "cross-spawn": "^7.1.1",
-    "serialize-javascript": "^7.1.5",
-    "glob": "^14.0.6",
+    "cross-spawn": "7.1.2",
+    "serialize-javascript": "7.1.6",
     "mocha": {
-      "minimatch": "^11.0.12"
+      "diff": "8.0.3",
+      "glob": "14.0.9",
+      "minimatch": "11.0.28"
+    },
+    "textlint": {
+      "glob": "14.0.9"
     }
   },
   "license": "PolyForm-Noncommercial-1.0.0"

@@ -1,6 +1,6 @@
 {
   "name": "vajban-web",
-  "version": "1.25.0",
+  "version": "1.30.2",
   "private": true,
   "description": "صفحهٔ واج‌بان: textlint و قواعد فرهنگستان در مرورگر",
   "scripts": {
@@ -17,7 +17,7 @@
     "@types/node": "^26.6.7",
     "esbuild": "^0.28.2",
     "jsdom": "^31.0.1",
-    "mocha": "^12.0.3",
+    "mocha": "^11.8.0",
     "textlint-scripts": "^16.1.3",
     "typescript": "^7.0.2"
   }

@@ -29,6 +29,8 @@ them is bound by those terms too: in particular, the Farhangestan data allows
 | `dist/data/spelling-lexicon.json` (بسامد واژه‌ها)، `dist/data/ezafe-model.json` و `dist/data/ra-model.json` (وزن‌های مدل) | ویکی‌پدیای فارسی (fa.wikipedia.org)، به قلم ویرایشگرانش | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)؛ این فایل‌ها با همین مجوز منتشر می‌شوند |
 | `dist/data/spaced-compounds.json` | ترکیب‌های فرهنگ املایی (فرهنگستان) که با شمارش متن ویکی‌پدیای فارسی برگزیده شده‌اند؛ فقط واژه‌ها و شمارها، بی‌متن ویکی‌پدیا | شرایط دادهٔ فرهنگستان |
 | `dist/data/spelling-lexicon.json` (فیلد `lilak`: فهرست واژه‌ها) | [Lilak](https://github.com/b00f/lilak)، © 2015 Mostafa Sedaghat Joo | Apache 2.0 |
+| `dist/data/spelling-lexicon.json` (بخشی از فیلد `judged`: غلط‌ها با شکل درستشان) | [Ghalatyab](https://github.com/mallahyari/ghalatyab)، © 2026 Mehdi Allahyari، از روی شمارش ویکی‌پدیای فارسی | MIT؛ شمارش‌ها CC BY-SA 4.0 |
+| `dist/data/spelling-lexicon.json` (بخش کوچکی از فیلد `judged`) | فهرست قلم [Dorost](https://artlesshand.github.io/dorost-font/) از Farzan Balkani، برگرفته از اصلاح‌های املایی ویکی‌پدیای فارسی (Phazel) | CC BY-SA 4.0 |
 | `dist/data/hazm-*.json`، `dist/data/ezafe-pos.json` | [Hazm](https://github.com/roshan-research/hazm) | MIT (متن زیر) |
 | `dist/data/names.json` (فهرست نام‌ها، تا غلط‌یاب نام‌ها را غلط نگیرد) | [persianwords](https://github.com/jadijadi/persianwords)؛ [persian-names](https://github.com/armanyazdi/persian-names) (آرمان یزدی)؛ [persian-names](https://github.com/nabidam/persian-names) (nabidam)؛ [persian-gender-by-name](https://github.com/farbodbj/persian-gender-by-name) | به‌ترتیب CC0 1.0؛ MIT، © 2022 Arman Yazdi؛ MIT، © 2024 nabidam؛ Apache 2.0 |
 | قاعده‌های حالت گفت‌وگو (`textlint-rule-preset-shekaste`) | اصول شکسته‌نویسی، علی صلح‌جو | فقط ارجاع؛ متنی از کتاب در مخزن نیست |
@@ -74,6 +76,29 @@ The field `lilak` of `dist/data/spelling-lexicon.json` lists the words of Lilak'
 `dic_users` (https://github.com/b00f/lilak), Copyright 2015 Mostafa Sedaghat Joo, licensed under the Apache
 License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0). Changes: words only, without part-of-speech
 tags or ZWNJs, Arabic «ي/ك» written «ی/ک».
+
+## Ghalatyab
+
+2,718 pairs of the field `judged` of `dist/data/spelling-lexicon.json` (`scripts/spelling/judged-ghalatyab.tsv`) are
+misspellings from the rule list of the Ghalatyab font (https://github.com/mallahyari/ghalatyab), Copyright (c) 2026
+Mehdi Allahyari, under the MIT License (its text is the one above, under this copyright line). The list was made from
+word counts of Persian Wikipedia (CC BY-SA 4.0). Changes: only the pairs judged right were taken, some with another
+correction.
+
+## Dorost
+
+77 pairs of the field `judged` of `dist/data/spelling-lexicon.json` (`scripts/spelling/judged-dorost.tsv`) are misspellings
+found with the lexical data of the Dorost font (https://artlesshand.github.io/dorost-font/), by Farzan Balkani, which
+includes corrections from Persian Wikipedia contributors via Phazel's Persian Wikipedia spelling corrections
+(https://huggingface.co/datasets/Phazel/persian-wikipedia-spelling-corrections), under CC BY-SA 4.0
+(https://creativecommons.org/licenses/by-sa/4.0/). Changes: only forms seen in real text were taken, judged one by one,
+with our own corrections.
+
+## Kasra
+
+`dist/data/kasra.json` is the neural network of the Kasra font (https://github.com/ramzxy/kasra, commit e0baa4c), by ramzxy,
+used with the author's permission, given to the maintainer of Vajban on Twitter in December 2026. Changes: the numbers and word lists packed in another form, without the words our rule
+never asks about; the code that reads them (`src/util/kasra.ts`) is our own.
 
 ## Bundled npm packages
 

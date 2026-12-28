@@ -13,9 +13,10 @@
  */
 import { toJoined } from "../util/to-joined";
 import { createPatternRule, documentText, PatternResult } from "../util/pattern-rule";
+import { kasraScores } from "../util/kasra";
 import { START, END, LETTER, ZWNJ, isNonJoining } from "../util/persian";
-import { spellingCheck, frequentNeighbour, gluedPair, isClosedWord, knownSplit, sureHomophone, judgedFix, miHomophone, nonwordRed, nonwordGuess, unaccounted, strangeness, accepted, spellingReady, corpusBucket, nameFirst, inLexicon, spokenInflection, weakNearFrequent, MAX_WORD } from "../util/speller";
-import { spoken, knownish, registerSegments, spokenAt } from "../util/colloquial";
+import { spellingCheck, frequentNeighbour, gluedPair, isClosedWord, knownSplit, sureHomophone, judgedFix, judgedRight, miHomophone, nonwordRed, nonwordGuess, unaccounted, strangeness, accepted, spellingReady, corpusBucket, nameFirst, inLexicon, spokenInflection, weakNearFrequent, MAX_WORD } from "../util/speller";
+import { notSpoken, spoken, knownish, registerSegments, spokenAt, writtenForm } from "../util/colloquial";
 import { gozarCorrection } from "./gozar";
 import { MISSPELLED, misspelledHomophone } from "./misspellings";
 import { handledByShortcuts } from "./typing-shortcuts";
@@ -149,7 +150,24 @@ function nameContext(input: string, start: number, end: number, neighbours: bool
     if (!/^\s*،/.test(input.slice(end))) return false;
     const after = input.slice(end, end + 60).replace(/^\s*،/, "").split("،").slice(0, 2);
     const before = input.slice(Math.max(0, start - 60), start).split("،").slice(-3, -1);
-    return [...after, ...before].map((x) => x.trim()).some((x) => !/\s/.test(x) && unknown(x));
+    return [...after, ...before].map((x) => x.trim()).some((x) => !/\s/.test(x) && unknown(x) && !judgedFix(x));
+}
+
+/**
+ * The text as a form judged a misspelling is looked at (1.28.0; the owner pasted «۷۷ غلط مثل «اپدیت»، «مروگر» و «ببنید»» and
+ * got no card): the quotes and parentheses around one word are taken off, so that they alone are no sign of a name, and
+ * the signs beside them («پسرش «هوملز» نام داشت») are read as without them. The word's own place moves with them.
+ */
+function unwrapped(input: string, start: number, end: number): [string, number, number] {
+    const bare = (s: string) => s.replace(/([«"])\s*([\p{L}\p{M}\u200c]+)\s*([»"])/gu, "$2");
+    let before = input.slice(Math.max(0, start - 120), start);
+    let after = input.slice(end, end + 120);
+    for (let m; (m = before.match(/[«"(]\s*$/)) && /^\s*[»")]/.test(after); ) {
+        before = before.slice(0, m.index);
+        after = after.replace(/^\s*[»")]/, "");
+    }
+    before = bare(before);
+    return [before + input.slice(start, end) + bare(after), before.length, before.length + end - start];
 }
 
 /**
@@ -397,7 +415,80 @@ function heEzafe(m: RegExpExecArray): PatternResult | null {
     return { message: `اگر «ه» کسرۀ اضافه است، با «ه» نوشته نمی‌شود: «${x} ${next}» (یا با کسره «${x}\u0650 ${next}»)`, replacement: x, alternatives: [x + "\u0650"], end: x.length + 1, fix: false, source: S_EZAFE };
 }
 
+/** Words that are words with «ه» too («مثله»، «سره»، «کناره»), much more often the ezafe of these: asked, with a surer score. */
+const ALSO_WITH_HE = new Set("مثل مال سر کار پیش پشت کنار روی زیر".split(" "));
+/** People: «دختره، پسره» is «the girl» in speech («دختره پی ام داد»): a surer score too. */
+const PERSON = new Set("دختر پسر زن مرد خانم خانوم آقا یارو دکتر معلم بچه".split(" "));
+/** The score from which on the card is given, on held-out blogs (1.30.0): 40–100 right 6 in 7, over 100 nearly always. */
+const KASRA_CARD = 40;
+const KASRA_SURE = 100;
+/**
+ * Words whose «ه» is their own and that no dictionary of ours has, seen among the 2,819 cards of 34 million words of blogs (right in 97 of 100 on 13 million others):
+ * names («الویه»، «پارسه»), Arabic and technical words («ثلثه»، «پیشرانه»), spoken ones («یه دونه»، «نزدیکه یه ماه»).
+ */
+const OWN_HE = new Set(
+    ("اخ الوی الحسن کیک محال حیف نزدیک عروسی آفرودیت اثاث اجل ازبکی اشراقی امراء امد اد تا با باخت بای بد بروخ بزرگ بنام پرتاب ثلث حدیث جزی خرید خشک خودی " +
+        "داوودی دون رایگان سربار ستاد سلفی شرح شفیع شفیق شهید غیاثی فطری قرمز ماب معلم من مومن نادی نان نزد نصیب هرس همون هیمن وجد وس واگ ون وقتش " +
+        "یادم پارس پلیس پیشران چارچوب چام کالیبر گرن گرگین").split(" ")
+);
+/** A number before the word, not «یه» and «چند», makes it an adjective: «گیربکس ۶ سرعته دستی»، «دو پیازه گوشت». */
+const NUMBER_BEFORE = /(?:[0-9۰-۹٠-٩]|(?<![\p{L}\u200c])(?:تک|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|صد))[\s\u200c]*$/u;
+const NUMBER_INSIDE = /^(?:تک|دو|سه|چهار|پنج|شش|هفت|هشت|ده|صد)(.{4,})$/;
+/** May «Xه» be a word made with the ending «ه/انه», or a verb: «دولایه»، «کاربرانه»، «نشناخته»، «میخواسته»؟ */
+function ownHe(x: string): boolean {
+    if (OWN_HE.has(x) || /^می../.test(x)) return true;
+    const n = NUMBER_INSIDE.exec(x);
+    if (x === "دولای" || (n && isKnown(n[1]))) return true;
+    if (x.length >= 5 && !/^(?:دوران|باران|تهران|زندان|دندان|میدان|جریان|درمان|فرمان|پیمان|سامان|پایان|انسان|عنوان)$/.test(x) && x.endsWith("ان") && isKnown(x.slice(0, -2))) return true;
+    return /^ن.{2,}[دت]$/.test(x) && isKnown(x.slice(1) + "ه");
+}
+/** May the word without its «ه» be a word in the ezafe: a word often seen, whose form with «ه» no dictionary has? */
+export function mayBeKasra(x: string): boolean {
+    if (x.length < 2 || x.endsWith("ه")) return false;
+    if (ALSO_WITH_HE.has(x) || x === "خاطر") return true;
+    const he = x + "ه";
+    // a spoken word of its own («واسه»، «اگه»)
+    if (writtenForm(he) || ownHe(x)) return false;
+    if (isKnown(he) || (corpusBucket(he) ?? -1) >= 9) return false;
+    return (corpusBucket(x) ?? -1) >= 5 || (/(?:ها|ا)ی$/.test(x) && isKnown(x.replace(/(?:ها|ا)ی$/, "")));
+}
+/**
+ * The ezafe written «ه» («هکسره»; 1.30.0, the owner): the network of the Kasra font (util/kasra.ts) on the words our
+ * dictionaries leave open. A guess, yellow: «این کتابه» and «کتابه من» are told apart by the sentence only.
+ */
+function heKasra(m: RegExpExecArray): PatternResult | null {
+    if (!spellingReady()) return null;
+    const x = m[1].replace(/ي/g, "ی").replace(/ك/g, "ک").replace(/\u200c/g, "");
+    // a form judged a misspelling («برایه») has its red card
+    if (!mayBeKasra(x) || judgedFix(x + "ه")) return null;
+    const before = m.input.slice(Math.max(0, m.index - 12), m.index);
+    // «به خاطره تو» (because of you), not «خاطره» the memory («اشاره به خاطره»)
+    if (x === "خاطر" && !/(?<!(?:اشاره|توجه|راجع|مربوط|رجوع|نسبت|بازگشت)\s)(?<![\p{L}\u200c])به\s$/u.test(before)) return null;
+    const heh = m.index + m[1].length;
+    // «۶ سرعته دستی»؛ «شرحه شرحه»؛ «قانون احوال شخصیه»
+    if (NUMBER_BEFORE.test(before) || m[2] === m[1] + "ه" || (x === "شخصی" && /احوال\s$/.test(before))) return null;
+    const s = kasraScores(m.input, mayBeKasra).get(heh) ?? -1;
+    if (s <= (ALSO_WITH_HE.has(x) || PERSON.has(x) || x === "خاطر" ? KASRA_SURE : KASRA_CARD)) return null;
+    if (foreignAround(m.input, m.index, heh + 1)) return null;
+    return { message: `اگر «ه» کسرۀ اضافه است، با «ه» نوشته نمی‌شود: «${m[1]} ${m[2]}» (یا با کسره «${m[1]}\u0650 ${m[2]}»)`, replacement: m[1], alternatives: [m[1] + "\u0650"], end: m[1].length + 1, fix: false, source: S_EZAFE };
+}
+
 /** A spoken word written as another, rarer one (1.18.0): the spoken spelling. */
+/**
+ * Adjectives in «با» («شاگرد باتربیت») that are also the preposition run into its noun («بادقت نگاه کرد») (1.29.0): no card where
+ * an adjective stands (before «و», a copula, «را» or a stop, or with «ی»), else a guess, yellow, that names both.
+ */
+const BA_ADJECTIVES = new Set("بااصالت بااعتقاد باتربیت باجبروت باجنبه بادقت بارونق باطعم باظرفیت باقوام بامسئولیت بامنطق بامهارت باناموس بانظام".split(" "));
+const ADJECTIVE_PLACE = /^\s*(?:[.!؟?،؛:…»)]|$|(?:و|را|رو|است|هست|هستند|بود|بودند|شد|شده|نیست|نبود|باشد|باشه)(?![\p{L}\u200c]))/u;
+function baAdjective(m: RegExpExecArray): PatternResult | null | undefined {
+    const base = BA_ADJECTIVES.has(m[0]) ? m[0] : m[0].replace(/\u200c?ی$/, "");
+    if (!BA_ADJECTIVES.has(base)) return undefined;
+    if (base !== m[0] || ADJECTIVE_PLACE.test(m.input.slice(m.index + m[0].length))) return null;
+    const two = "با " + base.slice(2);
+    return { message: `اگر «با» حرف اضافه است: «${two}»؛ اگر صفت است، «${base}» درست است`, replacement: two, alternatives: [], fix: false };
+}
+/** A slip with two corrections as likely (1.29.0): a guess, both. */
+const TWO_READINGS = new Map([["مصاحفه", ["مصاحبه", "مصافحه"]], ["طپق", ["طبق", "تپق"]]]);
 const SPOKEN_AS_OTHER = new Map([["ولا", "والا"]]);
 
 const SOURCE = "غلط‌یاب (واژه‌نامۀ ساخته‌شده از ویکی‌پدیای فارسی؛ در دستور خط نیامده)";
@@ -433,6 +524,14 @@ export default createPatternRule(() => ({
                 // a stretch or words run together, longer than any word: no guess; and a word of the lexicon is no typo
                 // (1.6.18: both asked first, before the rest, which looks at the whole text for each word)
                 if (m[0].length > MAX_WORD) return null;
+                // (before every check of this rule, the glued preposition's too: a word that is also two goes to BA_ADJECTIVES)
+                if (judgedRight(m[0])) return null;
+                if (spellingReady()) {
+                    const ba = baAdjective(m);
+                    if (ba !== undefined) return ba;
+                    const two = TWO_READINGS.get(m[0]);
+                    if (two) return { message: `«${m[0]}» در واژه‌نامه نیست؛ شاید «${two[0]}» یا «${two[1]}»`, replacement: two[0], alternatives: [two[1]], fix: false };
+                }
                 if (spellingReady()) {
                     // a preposition or a conjunction glued to the word (1.16.0): asked before the lexicon, which holds «بمن»
                     if (!(gozarCorrection(m[0]) || MISSPELLED.has(m[0]) || misspelledHomophone(m[0]) || handledByShortcuts(m[0]))) {
@@ -460,6 +559,22 @@ export default createPatternRule(() => ({
                 // written one the spoken-word rule offers the written form (blue) where it is sure of it,
                 // and a typo guess would be absurd anyway (a known word with a spoken ending)
                 const inSpoken = spokenAt(registerSegments(m.input), m.index);
+                // a form judged a misspelling, one by one (1.17.0, 1.26.0): red, a button; not made by «درست‌کن»
+                const judged = (): PatternResult | null => {
+                    const jf = judgedFix(m[0]);
+                    const jPrev = m.input.slice(Math.max(0, m.index - 25), m.index).match(/([\p{L}\u200c]+) $/u)?.[1] ?? "";
+                    const jNext = m.input.slice(m.index + m[0].length).match(/^ ([\p{L}\u200c]+)/u)?.[1] ?? "";
+                    // (or the second part of a compound split by a space: «جست وجوی» is the spaced-compounds rule's, not «وجوی» ←
+                    // «جست‌وجوی»; 1.19.0)
+                    const jBroken = (jNext && brokenWord(m[0], jNext)) || (jPrev && brokenWord(jPrev, m[0])) || (jPrev && (isKnown(jPrev + ZWNJ + m[0]) || inLexicon(jPrev + m[0]) || jf?.replace(/\u200c/g, "") === jPrev + m[0]));
+                    const alone = jf ? unwrapped(m.input, m.index, m.index + m[0].length) : null;
+                    if (jf && alone && !jBroken && !nameContext(...alone, "list") && !surelyName(...alone) && !foreignAround(m.input, m.index, m.index + m[0].length)) {
+                        const to = written(jf) ?? jf;
+                        if (to !== m[0]) return { message: `«${m[0]}» غلط املایی است؛ درستش «${to}» است`, replacement: to, choice: true };
+                    }
+                    return null;
+                };
+                if (notSpoken(m[0])) return judged();
                 if (spoken(m[0])) return null;
                 // «توصورتم» in a spoken sentence: «تو صورتم» (the spoken-spelling rule)
                 if (/^تو/.test(m[0]) && knownish(m[0].slice(2)) && inSpoken) return null;
@@ -487,17 +602,8 @@ export default createPatternRule(() => ({
                 }
                 // a word that exists nowhere, one frequent word a typing slip away (1.15.0): red; the correction is made by
                 // «درست‌کن» when the slip is of a sure kind, else offered as a button only
-                // a Wikipedia form judged a misspelling, one by one (1.17.0): red, a button; not made by «درست‌کن»
-                const jf = judgedFix(m[0]);
-                const jPrev = m.input.slice(Math.max(0, m.index - 25), m.index).match(/([\p{L}\u200c]+) $/u)?.[1] ?? "";
-                const jNext = m.input.slice(m.index + m[0].length).match(/^ ([\p{L}\u200c]+)/u)?.[1] ?? "";
-                // (or the second part of a compound split by a space: «جست وجوی» is the spaced-compounds rule's, not «وجوی» ←
-                // «جست‌وجوی»; 1.19.0)
-                const jBroken = (jNext && brokenWord(m[0], jNext)) || (jPrev && brokenWord(jPrev, m[0])) || (jPrev && (isKnown(jPrev + ZWNJ + m[0]) || inLexicon(jPrev + m[0]) || jf?.replace(/\u200c/g, "") === jPrev + m[0]));
-                if (jf && !jBroken && !nameContext(m.input, m.index, m.index + m[0].length, "list") && !surelyName(m.input, m.index, m.index + m[0].length) && !foreignAround(m.input, m.index, m.index + m[0].length)) {
-                    const to = written(jf) ?? jf;
-                    if (to !== m[0]) return { message: `«${m[0]}» غلط املایی است؛ درستش «${to}» است`, replacement: to, choice: true };
-                }
+                const jr = judged();
+                if (jr) return jr;
                 // a verb with «می» one sure homophone letter from a known verb, also a spoken one (1.19.0, a reader:
                 // «می‌طونستم» ← «می‌تونستم»): red, a button, in spoken sentences too
                 const mh = miHomophone(m[0]);
@@ -571,8 +677,8 @@ export default createPatternRule(() => ({
         },
         {
             // the ezafe written «ه»: «کتابه سفید را» (1.19.0)
-            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}])([${LETTERS}]{2,})ه(?= ([${LETTERS}${ZWNJ}]+))`, "g"),
-            check: heEzafe
+            pattern: new RegExp(`(?<![${LETTERS}${ZWNJ}])([${LETTERS}${ZWNJ}]{2,})ه(?= ([${LETTERS}${ZWNJ}]+))`, "g"),
+            check: (m) => heKasra(m) ?? heEzafe(m)
         },
         {
             // a kashida left over from a dash, glued to the end of a word (1.16.0): «کردـ کدخدا»، «سیرـ»

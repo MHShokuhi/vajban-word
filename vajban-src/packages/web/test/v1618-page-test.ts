@@ -178,4 +178,42 @@ describe("1.6.18 the page", function () {
             w2.close();
         }
     });
+    it("M11 (1.25.5): app.js in parts: a part that fails is asked for again; one that never comes shows «دوباره», which asks only for what is missing", async () => {
+        const calls: string[] = [];
+        let broken = new Set(["p1.js"]);
+        const once = new Set(["p0.js"]);
+        const setup = (w: any) => {
+            w.vajbanParts = { parts: ["p0.js", "p1.js", "p2.js"], sizes: [3, 3, 3] };
+            w.URL.createObjectURL = (b: any) => { w.__blob = b; return "blob:vb"; };
+            w.fetch = (u: string) => {
+                calls.push(u);
+                if (once.has(u)) { once.delete(u); return Promise.reject(new Error("cut")); }
+                if (broken.has(u)) return Promise.reject(new Error("cut"));
+                return Promise.resolve({ ok: true, text: () => Promise.resolve(u.slice(0, 2) + ";") });
+            };
+        };
+        const w = loaderPage(setup);
+        const retry = w.document.getElementById("loading-retry");
+        const until = async (f: () => boolean, ms: number) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error("timeout"); await sleep(50); } };
+        // p1 fails four times (waits 1+2+3 s between): the card says so and offers «دوباره»
+        await until(() => !retry.hidden, 10000);
+        assert.strictEqual(calls.filter((c) => c === "p1.js").length, 4);
+        assert.strictEqual(calls.filter((c) => c === "p0.js").length, 2, "p0 was cut once and asked for again");
+        assert.strictEqual(w.document.getElementById("loading").hidden, false);
+        assert.match(w.document.querySelector(".loading-text").textContent, /کامل نشد/);
+        assert.ok(![...w.document.scripts].some((s: any) => s.src === "blob:vb"));
+        // «دوباره» with the connection back: only p1 again, then the parts run as one script, in order
+        broken = new Set();
+        const before = calls.length;
+        retry.click();
+        await until(() => [...w.document.scripts].some((s: any) => s.src === "blob:vb"), 5000);
+        assert.deepStrictEqual(calls.slice(before), ["p1.js"]);
+        assert.ok(retry.hidden);
+        assert.strictEqual(await w.__blob.text(), "p0;p1;p2;");
+        // a throw in that script is ours: the veil goes and the line says so
+        w.dispatchEvent(new w.ErrorEvent("error", { message: "x", filename: "blob:vb" }));
+        assert.strictEqual(w.vajbanLoad.done, true);
+        assert.match(w.document.getElementById("status").textContent, /بار نشد/);
+        w.close();
+    });
 });

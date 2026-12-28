@@ -31,7 +31,7 @@ await build({
         {
             name: "lazy-lexicon",
             setup(b) {
-                b.onResolve({ filter: /spelling-lexicon\.json$/ }, () => ({ path: join(WEB, "src/shims/empty-lexicon.json") }));
+                b.onResolve({ filter: /(?:spelling-lexicon|kasra)\.json$/ }, () => ({ path: join(WEB, "src/shims/empty-lexicon.json") }));
             }
         }
     ],

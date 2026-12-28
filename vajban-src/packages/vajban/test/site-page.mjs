@@ -75,13 +75,16 @@ export async function openSite({ autoFix = false, storage = {}, colloquial = fal
             if (!(await v.check())) throw new Error("the page's check did not finish");
             return { messages: v.messages, extras: v.extras, cards: v.cards, reports: v.reports };
         },
-        /** `text` pasted, then «درست‌کن» pressed (when `applyAll`): the text in the box after. */
+        /** `text` pasted, then «درست‌کن» pressed (when `applyAll`) and the typing fixes after it: the text in the box after. */
         async fix(text, applyAll = true) {
             if (!(await v.paste(text))) throw new Error("the page's check did not finish");
             if (applyAll && !w.document.getElementById("apply-all").disabled) {
                 w.document.getElementById("apply-all").click();
                 for (let i = 0; i < 6000 && !/جایگزین شد|دوباره بزنید/.test(status()); i++) await sleep(5);
                 if (!/جایگزین شد/.test(status())) throw new Error(`«درست‌کن» did not finish: ${status()}`);
+                // what «درست‌کن» uncovers for the typing fixes, the page mends at the next change of the text, and fix() at
+                // once (1.24.0, fixText): «آنهـا» ← «آنها» ← «آن‌ها» with the plural set apart
+                if (!(await v.paste(v.input.value))) throw new Error("the page's check did not finish");
             }
             return v.input.value;
         },
