@@ -162,6 +162,16 @@ export function writtenForm(word: string): string | null {
     if (!s.hint || s.hint === "copula" || s.hint === "ra") return null;
     return (corpusBucket(word) ?? 0) < 0 ? f : null;
 }
+/**
+ * Judged misspellings that read as a spoken form by their letters only (1.26.0): «ازائه» is «ارائه», not «ازا است». Asked
+ * by every rule through spoken(). Not the ones of 1.17.0, some of which people do say («میکردن»، «بیمارن»، «رفتو»).
+ */
+const NOT_SPOKEN = new Set(
+    ("ارستو طرازو پیتنو ارگوئه ازائه بسطن تغارن توتئه طبرئه تونایی ثونی جونبی دونادل فراون " +
+        "نوجونان کوننی حورمون حیلتون مبطلا ماشن متعاقبن").split(" ")
+);
+/** A judged misspelling that only looks like a spoken form. */
+export const notSpoken = (word: string): boolean => NOT_SPOKEN.has(word.replace(/[ي]/g, "ی").replace(/ك/g, "ک"));
 const memo = new Map<string, Spoken | null>();
 
 /** The written form of a spoken word, and whether the word is surely spoken; null: not a spoken word. */
@@ -171,7 +181,7 @@ export function spoken(word: string): Spoken | null {
     const w = word.replace(/[ي]/g, "ی").replace(/ك/g, "ک");
     const hit = memo.get(w);
     if (hit !== undefined) return hit;
-    const r = findSpoken(w);
+    const r = NOT_SPOKEN.has(w) ? null : findSpoken(w);
     if (memo.size > 20000) memo.clear();
     memo.set(w, r);
     return r;

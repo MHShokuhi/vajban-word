@@ -7,7 +7,7 @@ const lexiconStub = fileURLToPath(new URL("./src/shims/empty-lexicon.json", impo
 const lazyLexicon = {
     name: "lazy-lexicon",
     setup(b) {
-        b.onResolve({ filter: /spelling-lexicon\.json$/ }, () => ({ path: lexiconStub }));
+        b.onResolve({ filter: /(?:spelling-lexicon|kasra)\.json$/ }, () => ({ path: lexiconStub }));
     }
 };
 await build({
@@ -28,6 +28,8 @@ await build({
     logLevel: "info"
 });
 copyFileSync(new URL("../textlint-rule-preset-farhangestan/src/dict/spelling-lexicon.json", import.meta.url), new URL("./dist/spelling-lexicon.json", import.meta.url));
+// 1.30.0: the network for «کتابه من» (util/kasra.ts), fetched after the lexicon
+copyFileSync(new URL("../textlint-rule-preset-farhangestan/src/dict/kasra.json", import.meta.url), new URL("./dist/kasra.json", import.meta.url));
 
 // The Kahroba typeface is licensed (fontiran.com), so it is not in the repository: put
 // Kahroba-VF.woff2 in packages/web/fonts/ (git-ignored) and the build serves it beside the page.

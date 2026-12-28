@@ -87,7 +87,9 @@ function key(s: string): string {
 
 /** Joined suffixes after a hamza word: «تاثیرات»، «ماموران»، «متاسفانه»، «تاثیرگذار». */
 // (1.23.0: the Arabic plural «ین»: «مسوولین»، «مامورین»)
-const HAMZA_SUFFIX = "(ات|ها|های|ی|ای|یی|ان|انه|ین|یه|ش|شان|تر|ترین|گذار|گذاری|پذیر|پذیری|آمیز|یت)?";
+const HAMZA_SUFFIX = "(ات|ها|های|ی|ای|یی|ان|انه|ین|یه|ش|شان|تر|ترین|گذار|گذاری|پذیر|پذیری|آمیز|یت|م|ت|مان|تان|مون|تون|شون)?";
+/** (1.27.0: «سوالم»، «سوالتون»، «متاسفم»، «تاثیرت»; after a short word or a vowel another word: «رایت»، «رویام») */
+const HAMZA_PRONOUN = /^(?:م|ت|مان|تان|مون|تون|شون)$/;
 const HAMZA_ENTRIES = new Set<Entry>(hamza.entries as Entry[]);
 /** The book's list of words with several spellings takes the same suffixes (1.21.0: «اطاقش»، «اطاق‌ها» ← «اتاقش»، «اتاق‌ها»). */
 /** (only plural and pronoun endings: «ی/ای/ان» make other words, «قفصی» is of «قفصه», not «قفسی») */
@@ -183,6 +185,7 @@ export default createPatternRule<Options>((options) => {
                     const suffix = m[2] ?? "";
                     // «مأمورین»، «تأییدیه»، not the name «رایین» («رأی» + «ین»)
                     if ((suffix === "ین" || suffix === "یه") && m[1].length < 4) return null;
+                    if (HAMZA_PRONOUN.test(suffix) && HAMZA_ENTRIES.has(entry) && (m[1].length < 4 || /[اوی\u200cءأؤئه]$/.test(m[1]) || /[ءأؤئ]$/.test(entry.to))) return null;
                     if (suffix && !HAMZA_ENTRIES.has(entry) && !(MULTI_ENTRIES.has(entry) && MULTI_SUFFIX.test(suffix))) return null;
                     // an Arabic compound name keeps its «ة»: the book's «مشکوة‌الدینی»، «حیوة‌الحیوان» («به همان شکل حفظ می‌شوند»;
                     // 1.19.0, the Fable audit)

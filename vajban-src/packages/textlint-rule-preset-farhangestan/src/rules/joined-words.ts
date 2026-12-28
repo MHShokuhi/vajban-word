@@ -40,7 +40,7 @@ import { raCandidates, RaCandidate } from "../util/ezafe-model";
 import { gozarCorrection } from "./gozar";
 import { isFiniteVerb } from "../util/ezafe-model";
 import { isParticiple } from "./mi-prefix";
-import { corpusBucket } from "../util/speller";
+import { corpusBucket, judgedRight } from "../util/speller";
 import { LIGHT_VERB_FORMS } from "./compound-verbs";
 import { keJoinedHere } from "./word-spacing";
 
@@ -183,12 +183,49 @@ function beAdverb(word: string): PatternResult | null {
     return { message: `«به» در قید با نیم‌فاصله نوشته می‌شود: «${fixed}»`, replacement: fixed, source: S_BE };
 }
 
+/**
+ * An ending run into a silent «ه» where the half-space was lost (1.27.0): «کردهاند»، «شدهاند»، «پنجرهای». The word lists
+ * hold these (texts that lost their half-spaces), so this is asked before them. Only where no other reading stands: after a
+ * participle «اند، اید» always, «ایم» but for «شکستهایم» and the like, «ام، ای» only if the word without «ه» is surely no noun («برداشتهای»، «سرودهای»،
+ * «شکستهای»، «کردهای»، «(زد و) خوردهای»، «(دست) آوردهای» are also plurals: «برداشت‌های»، «کُردهای»); after another word if what is left without «ه» is no word at all («شبهای»، «مادهای»، «نوهای» have a plural).
+ */
+const ONLY_VERB = /^(?:ن?(?:شد|بود|گرفت|زد|گذاشت|انداخت|فروخت)|ن(?:رفت|گفت|خورد)|ن(?:یامد|یاورد|ینداخت|کرد|داد|دید|رسید|ساخت|خواست|داشت|یافت|نوشت)|(?!(?:خر|رس|د|باز?د|تول)ید$).{2,}ید|.{2,}اند)$/;
+const BROKEN_HE = /^(.{2,}ه)(اند|ایم|اید|ام|ای|اش|است)$/;
+/** «ایم» too, but for a noun («شکستهایم»، «بختهایم»، «سودهایم»: «شکست‌هایم»): these stems beside ONLY_VERB. */
+const VERB_AIM = /^(?:کرد|آمد|رفت|گفت|ن?می.+)$/;
+/** Words whose rest without «ه» is in a list but is no noun («ویژ»، «تاز»، «قهو»). */
+const BARE_HE = new Set(["ویژه", "تازه", "قهوه"]);
+function brokenHe(word: string): PatternResult | null {
+    const m = word.match(BROKEN_HE);
+    // «اژدهای»، «اژدهاست»: «اژدها»
+    if (!m || isDictionaryWord(word) || BOOK_JOINED.has(word) || word.startsWith("اژدها")) return null;
+    const [, stem, suffix] = m;
+    const base = stem.slice(0, -1);
+    const participle = stem.length >= 3 && /[تد]ه$/.test(stem) && isParticiple(stem);
+    if (!(participle || isKnown(stem)) || !endsWithSilentHe(stem)) return null;
+    const bare = BARE_HE.has(stem) || !isKnown(base) && (corpusBucket(base) ?? -1) < 0;
+    if (!bare && !(participle && (/^(اید|اند)$/.test(suffix) || (suffix === "ایم" && (ONLY_VERB.test(base) || VERB_AIM.test(base))) || (/^(ام|ای)$/.test(suffix) && ONLY_VERB.test(base))))) return null;
+    // «میکردهاند»: the half-space of «می» too
+    const shown = participle ? stem.replace(/^(ن?می)(?=.{3})/, "$1" + ZWNJ) : stem;
+    if (suffix === "است") return { message: "«است» با فاصلۀ کامل نوشته می‌شود", replacement: shown + " است", source: S_COPULA };
+    const fixed = shown + ZWNJ + suffix;
+    // «اسطورهای»: also «اسطوره‌های» with one «ه» left out: a question, both
+    if (suffix === "ای" && !participle) {
+        const plural = stem + ZWNJ + "های";
+        return { message: `اگر «${stem}» + «ای» است: «${fixed}»؛ اگر جمع است: «${plural}»`, replacement: fixed, alternatives: [plural], fix: false, source: S_COPULA };
+    }
+    return { message: `«${suffix}» با نیم‌فاصله نوشته می‌شود: «${fixed}»`, replacement: fixed, source: S_COPULA };
+}
+
 function check(word: string): PatternResult | null {
+    if (judgedRight(word)) return null;
     if (NOT_COMPOUNDS.has(word) || SURNAMES.has(word) || word.startsWith("تکن")) return null;
     // «بدیوار»، «بدنیای»: «به» joined, as old books print it («به دیوار»), not «بدی‌وار»، «بدنی‌ای» (1.14.0)
     if (word.startsWith("ب") && !word.startsWith("به") && word.length >= 5 && !isKnown(word) && (isKnown(word.slice(1)) || isKnown(word.slice(1).replace(/ی$/, "")))) return beAdverb(word);
     // «سپاسگذار» is «سپاسگزار», not «سپاس‌گذار»: the gozar rule's
     if (gozarCorrection(word)) return null;
+    const broken = brokenHe(word);
+    if (broken) return broken;
     const stemCompound = presentStemCompound(word);
     if (stemCompound) return stemCompound;
     if (isKnown(word)) return null;

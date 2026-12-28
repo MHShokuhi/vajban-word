@@ -215,7 +215,8 @@ export default createPatternRule(() => ({
             pattern: new RegExp(`${START}[آ-ی]*([آ-ی])\\1[آ-ی]*(?=${ZWNJ}|${END})`, "g"),
             check: (m) => {
                 const spoken = spokenAt(registerSegments(m.input), m.index);
-                const right = doubledTypo(m[0], !spoken);
+                // «شبیهه داداشمه» is spoken even where the register is not settled; «متوجهه شدم» is a slip
+                const right = doubledTypo(m[0], !spoken, spoken || m[0] === "شبیهه" || /^\s*(?:[.!؟?،؛:…»)]|$)/.test(m.input.slice(m.index + m[0].length)));
                 if (!right) return null;
                 return { message: `حرفی دو بار تایپ شده است: «${right}»`, replacement: right, source: "غلط تایپی (واژه‌نامۀ واج‌بان)" };
             }

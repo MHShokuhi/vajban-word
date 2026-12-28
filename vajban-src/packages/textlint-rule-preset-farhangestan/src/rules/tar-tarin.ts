@@ -48,7 +48,10 @@ const ANY_ADJECTIVE = new Set<string>(
 const BLOCKED = new Set([...hazmAdjectives.blocked, ...EXCEPTION_STEMS, "کلان", "فیل"]);
 
 /** Nouns that look like an adjective + «تر» (1.14.0): «لوستر» is no «لوس‌تر». */
-const NOUNS_IN_TAR = new Set(["لوستر", "مستر", "پستر"]);
+const NOUNS_IN_TAR = new Set(["لوستر", "مستر", "پستر",
+    // 1.29.0: loanwords and names of the Wikipedia list («چپتر»، «مونستر»، «هولتر»), counted from every word this check marked there
+    "چپتر", "مونستر", "پینتر", "آماستر", "فارستر", "لکتر", "دالتر", "دیمتر", "رستر", "روستر", "سیمتر", "سالتر", "مولتر", "هولتر",
+    "پلیستر", "شاختر", "کرکتر", "ششتر", "لاشتر", "کلتر", "پولتر", "بنتر"]);
 
 export default createPatternRule(() => ({
     source: SOURCE,
