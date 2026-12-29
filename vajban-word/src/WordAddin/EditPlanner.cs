@@ -3,19 +3,25 @@ using System.Collections.Generic;
 
 namespace Vajban.WordAddin
 {
-    // A 1:1 slice of text and Word positions. Field codes are gaps between
-    // slices: they take Word positions but contribute no text characters.
+    // A contiguous slice of pane text and Word positions. Field codes are gaps
+    // between slices (WordStart jumps); a "\r\a" cell mark is a collapsed slice
+    // (two text characters, one Word position, so WordEnd < TextEnd - TextStart).
     public struct OffsetSegment
     {
         public int TextStart;
         public int TextEnd;
         public int WordStart;
+        public int WordEnd;
 
         public OffsetSegment(int textStart, int textEnd, int wordStart)
+            : this(textStart, textEnd, wordStart, wordStart + (textEnd - textStart)) { }
+
+        public OffsetSegment(int textStart, int textEnd, int wordStart, int wordEnd)
         {
             TextStart = textStart;
             TextEnd = textEnd;
             WordStart = wordStart;
+            WordEnd = wordEnd;
         }
     }
 
@@ -296,30 +302,34 @@ namespace Vajban.WordAddin
             return lo;
         }
 
+        // Last segment whose TextStart <= textPos (or -1 before the first).
+        static int LastSegmentStartingAtOrBefore(List<OffsetSegment> segments, int textPos)
+        {
+            int lo = 0, hi = segments.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) / 2;
+                if (segments[mid].TextStart <= textPos) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo - 1;
+        }
+
+        // Maps a text position to the Word position where an insertion or edit
+        // start belongs. Inside a collapsed table mark the insertion stays before
+        // the mark; at a segment boundary the next segment wins (outside any gap).
         public static int MapTextToWord(List<OffsetSegment> segments, int contentStart, int textPos)
         {
             if (segments == null) return contentStart + textPos;
             if (segments.Count == 0) return contentStart;
-            int i = FirstSegmentEndingAfter(segments, textPos);
-            if (i < segments.Count)
-            {
-                OffsetSegment next = segments[i];
-                if (textPos < next.TextStart)
-                {
-                    // Inside a table mark pair (two text characters, one Word
-                    // position): an insertion stays before the mark.
-                    if (i > 0)
-                    {
-                        OffsetSegment prev = segments[i - 1];
-                        int pairs = (textPos - prev.TextEnd) / 2;
-                        return prev.WordStart + (prev.TextEnd - prev.TextStart) + pairs;
-                    }
-                    return next.WordStart;
-                }
-                return next.WordStart + (textPos - next.TextStart);
-            }
-            OffsetSegment last = segments[segments.Count - 1];
-            return last.WordStart + (last.TextEnd - last.TextStart);
+            int i = LastSegmentStartingAtOrBefore(segments, textPos);
+            if (i < 0) return segments[0].WordStart;
+            OffsetSegment seg = segments[i];
+            if (textPos >= seg.TextEnd) return seg.WordEnd;
+            int textLen = seg.TextEnd - seg.TextStart;
+            int wordLen = seg.WordEnd - seg.WordStart;
+            if (wordLen >= textLen) return seg.WordStart + (textPos - seg.TextStart);
+            return seg.WordStart; // inside a collapsed table mark: stay before it
         }
 
         public static int MapWordToText(List<OffsetSegment> segments, int contentStart, int wordPos)
@@ -335,6 +345,8 @@ namespace Vajban.WordAddin
                 else hi = mid;
             }
             OffsetSegment seg = segments[lo - 1];
+            if (seg.WordEnd < seg.WordStart + (seg.TextEnd - seg.TextStart) && wordPos >= seg.WordEnd)
+                return seg.TextEnd; // a Word position at/after a collapsed table mark
             int textPos = seg.TextStart + (wordPos - seg.WordStart);
             if (textPos > seg.TextEnd) textPos = seg.TextEnd; // inside a zero-text gap
             return textPos;
@@ -376,8 +388,14 @@ namespace Vajban.WordAddin
                 int a = s > seg.TextStart ? s : seg.TextStart;
                 int b = e < seg.TextEnd ? e : seg.TextEnd;
                 if (b <= a) continue;
-                int ws = seg.WordStart + (a - seg.TextStart);
-                int we = seg.WordStart + (b - seg.TextStart);
+                int segTextLen = seg.TextEnd - seg.TextStart;
+                int segWordLen = seg.WordEnd - seg.WordStart;
+                int ws = segWordLen >= segTextLen
+                    ? seg.WordStart + (a - seg.TextStart)
+                    : seg.WordStart; // start of a collapsed table mark
+                int we = segWordLen >= segTextLen
+                    ? seg.WordStart + (b - seg.TextStart)
+                    : seg.WordEnd;   // end of a collapsed table mark
                 output.Add(new DiffHunk(ws, we, first ? h.Text : ""));
                 first = false;
             }

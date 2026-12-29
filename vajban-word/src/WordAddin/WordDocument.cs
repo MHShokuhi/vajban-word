@@ -19,6 +19,7 @@ namespace Vajban.WordAddin
         public string DocumentFingerprint; // hash of the main story, for selection snapshots
         public int DocumentLength;         // Word positions in the main story, to notice structural shifts
         public bool HasExcludedStories;    // headers/footers/footnotes carry text that is not pulled
+        public string SelectionRawText;    // exact sel.Text in selection mode (trailing cell marks kept)
     }
 
     public class ApplyOutcome
@@ -112,7 +113,8 @@ namespace Vajban.WordAddin
                     error = "فقط متن اصلی سند پشتیبانی می‌شود (نه سرصفحه، پانوشت یا جعبهٔ متن).";
                     return null;
                 }
-                string text = TrimEndMarks(sel.Text);
+                string raw = sel.Text ?? "";
+                string text = TrimEndMarks(raw);
                 if (text.Length == 0)
                 {
                     error = "چیزی انتخاب نشده است؛ اول متنی را در ورد انتخاب کنید.";
@@ -123,6 +125,7 @@ namespace Vajban.WordAddin
                 snap.Mode = "selection";
                 snap.WordText = text;
                 snap.PaneText = ToPane(text);
+                snap.SelectionRawText = raw;
                 snap.Start = sel.Start;
                 snap.End = sel.End;
                 RememberDocument(app, doc, snap);
@@ -215,6 +218,13 @@ namespace Vajban.WordAddin
             string identityError = CheckIdentity(app, doc, snap);
             if (identityError != null) return Fail(identityError);
 
+            try
+            {
+                if (doc.ProtectionType != Word.WdProtectionType.wdNoProtection)
+                    return Fail("سند محافظت شده است؛ اعمال تغییرها ممکن نیست. ابتدا محافظت را در ورد بردارید.");
+            }
+            catch { }
+
             string storyText = null;
             Word.Range storyRange = null;
             try { storyRange = doc.Content; storyText = storyRange.Text; } catch { }
@@ -245,7 +255,8 @@ namespace Vajban.WordAddin
                 Word.Range check = MakeRange(doc, snap.Start, snap.End);
                 try
                 {
-                    if (TrimEndMarks(check.Text) != snap.WordText)
+                    string expected = snap.SelectionRawText ?? snap.WordText;
+                    if (check.Text != expected && TrimEndMarks(check.Text) != snap.WordText)
                         return Fail("متن انتخاب‌شده از زمان خواندن تغییر کرده است؛ دوباره از ورد بگیرید.");
                 }
                 finally { Release(check); }
@@ -274,7 +285,11 @@ namespace Vajban.WordAddin
                 {
                     content = doc.Content;
                     contentStart = content.Start;
-                    if (storyText != null && content.End - contentStart != storyText.Length)
+                    // Length equality can cancel out (a collapsed \r\a mark
+                    // versus a field tag); build the explicit map whenever the
+                    // text contains a cell mark or structure may exist.
+                    if (storyText != null && (content.End - contentStart != storyText.Length ||
+                                              storyText.IndexOf('\a') >= 0))
                     {
                         if (!TryBuildOffsetSegments(doc, content, storyText, out segments, out fieldResults))
                         {
@@ -294,7 +309,8 @@ namespace Vajban.WordAddin
                 {
                     string selectedText = "";
                     try { selectedText = selected.Text ?? ""; } catch { }
-                    if (selectedText.Length > 0 && selected.End - selected.Start != selectedText.Length)
+                    if (selectedText.Length > 0 && (selected.End - selected.Start != selectedText.Length ||
+                                                    selectedText.IndexOf('\a') >= 0))
                     {
                         if (!TryBuildOffsetSegments(doc, selected, selectedText, out segments, out fieldResults))
                         {
@@ -363,7 +379,7 @@ namespace Vajban.WordAddin
                     if (e.CellEnd)
                     {
                         if (!InsertAtCellEnd(doc, e.Start, e.Text, e.AnchorBefore))
-                            throw new InvalidOperationException("درج متن در انتهای خانهٔ جدول ممکن نشد.");
+                            throw new InvalidOperationException("درج متن در انتهای خانهٔ جدول ممکن نشد؛ خانه قفل یا محافظت‌شده است. آن خانه را در ورد انتخاب کنید و متن را دستی وارد کنید.");
                         applied++;
                     }
                     else
@@ -421,12 +437,40 @@ namespace Vajban.WordAddin
         static bool InsertAtCellEnd(Word.Document doc, int pos, string text, bool anchorBefore)
         {
             if (text.Length == 0) return false;
-            Word.Cell cell = FindCellBefore(doc, pos);
+            Word.Cell cell = TryCellAt(doc, pos);
             if (cell != null)
             {
-                try { return InsertInCell(cell, text); }
+                try
+                {
+                    // Insert at the cell's own end mark by Word position:
+                    // merged, empty and nested cells all resolve to the
+                    // innermost cell containing pos. A row mark rejects
+                    // InsertBefore, so fall back to the cell range.
+                    if (TryInsertBefore(doc, pos, text)) return true;
+                    Word.Range cellRange = cell.Range;
+                    try
+                    {
+                        if (cellRange.End > cellRange.Start)
+                        {
+                            cellRange.SetRange(cellRange.End - 1, cellRange.End - 1);
+                            cellRange.InsertAfter(text);
+                            return true;
+                        }
+                    }
+                    catch { }
+                    finally { Release(cellRange); }
+                    Word.Range fallback = cell.Range;
+                    try { fallback.InsertBefore(text); return true; }
+                    catch { return false; }
+                    finally { Release(fallback); }
+                }
                 finally { Release(cell); }
             }
+            // No uniquely identified cell at pos: try pos itself first (a cell
+            // mark in a nested table), then pos - 1 (the row mark closing a row).
+            if (TryInsertBefore(doc, pos, text)) return true;
+            if (pos <= 0) return false;
+            if (TryInsertBefore(doc, pos - 1, text)) return true;
             if (anchorBefore)
             {
                 Word.Range r = MakeRange(doc, pos - 1, pos);
@@ -434,98 +478,52 @@ namespace Vajban.WordAddin
                 finally { Release(r); }
                 return true;
             }
-            Word.Range at = MakeRange(doc, pos, pos);
-            try { at.InsertAfter(text); }
-            finally { Release(at); }
-            return true;
+            return false;
         }
 
-        static bool InsertInCell(Word.Cell cell, string text)
+        // doc.Range(pos,pos).Cells returns the single innermost cell at pos;
+        // outside a table Word throws COMException.
+        static Word.Cell TryCellAt(Word.Document doc, int pos)
         {
+            Word.Range r = null;
+            Word.Cells cells = null;
             try
             {
-                // Insert just before the cell mark, using Word positions only:
-                // the text mapping can land inside a field that ends the cell
-                // (its markers take Word positions but no text).
-                Word.Range r = cell.Range;
-                try
-                {
-                    r.SetRange(r.End - 1, r.End - 1);
-                    r.InsertAfter(text);
-                }
-                finally { Release(r); }
+                // Word needs a non-collapsed range for .Cells; one character
+                // forward lands inside the cell whose end mark is at pos.
+                r = doc.Range(pos, pos + 1);
+                cells = r.Cells;
+                if (cells.Count != 1) return null;
+                Word.Cell cell = cells[1];
+                bool inside;
+                Word.Range cellRange = cell.Range;
+                try { inside = cellRange.Start <= pos && pos < cellRange.End; }
+                finally { Release(cellRange); }
+                if (inside) return cell;
+                Release(cell);
+            }
+            catch (COMException) { return null; }
+            catch { return null; }
+            finally
+            {
+                Release(cells);
+                Release(r);
+            }
+            return null;
+        }
+
+        static bool TryInsertBefore(Word.Document doc, int pos, string text)
+        {
+            Word.Range r = null;
+            try
+            {
+                r = doc.Range(pos, pos);
+                r.InsertBefore(text);
                 return true;
             }
-            catch
-            {
-                Word.Range fallback = null;
-                try { fallback = cell.Range; fallback.InsertBefore(text); return true; }
-                catch { return false; }
-                finally { Release(fallback); }
-            }
-        }
-
-        static Word.Cell FindCellBefore(Word.Document doc, int pos)
-        {
-            Word.Cell best = null;
-            Word.Tables tables = null;
-            try
-            {
-                tables = doc.Tables;
-                int tableCount = tables.Count;
-                for (int t = 1; t <= tableCount; t++)
-                {
-                    Word.Table table = null;
-                    Word.Range tableRange = null;
-                    Word.Cells cells = null;
-                    try
-                    {
-                        table = tables[t];
-                        tableRange = table.Range;
-                        cells = tableRange.Cells;
-                        int cellCount = cells.Count;
-                        for (int i = 1; i <= cellCount; i++)
-                        {
-                            Word.Cell cell = null;
-                            Word.Range cellRange = null;
-                            try
-                            {
-                                cell = cells[i];
-                                cellRange = cell.Range;
-                                if (cellRange.Start <= pos && pos < cellRange.End)
-                                {
-                                    Word.Cell hit = cell;
-                                    cell = null; // returned to the caller, which releases it
-                                    Release(best); // a remembered cell from an earlier table
-                                    best = null;
-                                    return hit;
-                                }
-                                if (cellRange.End <= pos)
-                                {
-                                    Release(best);
-                                    best = cell;
-                                    cell = null;
-                                }
-                            }
-                            catch { }
-                            finally
-                            {
-                                Release(cellRange);
-                                Release(cell);
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        Release(cells);
-                        Release(tableRange);
-                        Release(table);
-                    }
-                }
-            }
-            catch { }
-            finally { Release(tables); }
-            return best;
+            catch (COMException) { return false; }
+            catch { return false; }
+            finally { Release(r); }
         }
 
 
@@ -622,7 +620,7 @@ namespace Vajban.WordAddin
                 wordPos = merged[i].End;
             }
             if (!ConsumeTo(doc, text, content.End, segments, ref textPos, ref wordPos)) return false;
-            return textPos == text.Length;
+            return textPos == text.Length && wordPos == content.End;
         }
 
         static void AddGap(List<ZeroSpan> gaps, int start, int end)
@@ -663,7 +661,10 @@ namespace Vajban.WordAddin
                     w += normal;
                     if (p + 1 < text.Length && text[p] == '\r' && text[p + 1] == '\a')
                     {
-                        if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord));
+                        // Close the 1:1 slice before the mark, then record the
+                        // collapse explicitly (2 text chars, 1 Word position).
+                        if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord, segWord + (p - segStart)));
+                        segments.Add(new OffsetSegment(p, p + 2, w, w + 1));
                         p += 2;
                         w += 1;
                         segStart = p;
@@ -675,7 +676,7 @@ namespace Vajban.WordAddin
                     }
                 }
             }
-            if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord));
+            if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord, segWord + (p - segStart)));
             textPos = p;
             wordPos = w;
             return true;
@@ -691,7 +692,7 @@ namespace Vajban.WordAddin
             }
             catch { return false; }
             finally { Release(probe); }
-            if (textPos > segStart) segments.Add(new OffsetSegment(segStart, textPos, segWord));
+            if (textPos > segStart) segments.Add(new OffsetSegment(segStart, textPos, segWord, segWord + (textPos - segStart)));
             wordPos++;
             segStart = textPos;
             segWord = wordPos;

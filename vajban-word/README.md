@@ -66,9 +66,10 @@ away from it is blocked (external web links open in the default browser).
 - **پنل واج‌بان**: opens the task pane with the full vajban editor.
 - **بررسی انتخاب / بررسی سند**: pull the selection or the main document text
   into the pane. Headers, footers, footnotes and text boxes are not supported
-  (the pane warns when a header/footer has text); table cell text is included
-  and cell breaks stay in place on apply. Pulling again while the pane has
-  unsaved edits asks for confirmation first.
+  (the pane warns when a header/footer has text); table cells, merged cells and
+  nested tables are read and edited, including a selection that spans a whole
+  table, and cell/row marks stay in place on apply. Pulling again while the pane
+  has unsaved edits asks for confirmation first.
 - Fix the text in the pane (per-suggestion accept, «درست‌کن», the other editor
   tools), then **اعمال در ورد** (or «به ورد بده» in the pane).
 - Write-back is diff-based: only changed words are replaced, so formatting,
@@ -88,6 +89,21 @@ never included in the release package.
 
 If the document changes after the text was pulled, applying refuses and asks
 you to pull again - it never overwrites unseen edits.
+
+### Word limitations (by design)
+
+- Only the main document story is read. Headers, footers, footnotes, endnotes,
+  comments and text boxes are never pulled; the pane warns when such stories
+  carry text.
+- Table structure is preserved, not created: word-level fixes inside cells
+  (including merged and nested cells) apply, but adding/removing rows or columns
+  from the pane is not supported. Field results and embedded objects are refused
+  rather than overwritten; convert a field to plain text with `Ctrl+Shift+F9` if
+  you need to edit its result. Locked content controls and protected cells are
+  refused by Word itself and the whole write-back is rolled back.
+- Protected documents are refused before any edit is attempted.
+- Very large or heavily rewritten texts are refused (`approximate` diff) so
+  formatting is never silently lost; pull a smaller selection instead.
 
 Digits may *look* Persian in Word (۱۹۵۴) while the text is Latin (1954): Word's
 own numeral display setting (File → Options → Advanced → Show document content →

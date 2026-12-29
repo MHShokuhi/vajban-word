@@ -117,6 +117,9 @@ static class EditPlannerTest
         MappingTests();
         MappingWithFieldGapTests();
         MappingInsideTableMarkPairTests();
+        MapAfterZeroGapThenMarkTests();
+        MapCoverageTests();
+        PlanAcrossCollapsedMarkTests();
         PlanRoundTripTests();
         PlanRandomRoundTrip();
         AnchorTests();
@@ -190,6 +193,68 @@ static class EditPlannerTest
         Eq(102, EditPlanner.MapTextToWord(seg, 0, 3), "table pair: still before the mark on the second character");
         Eq(103, EditPlanner.MapTextToWord(seg, 0, 4), "table pair: after the pair is the next segment");
         Eq(2, EditPlanner.MapWordToText(seg, 0, 102), "table pair: back maps to the previous segment end");
+        Eq(4, EditPlanner.MapWordToText(seg, 0, 103), "table pair: WordEnd back maps to the end of the pair");
+    }
+
+    // A field/code gap immediately before a table mark: the pair is two pane
+    // characters but one Word position, and must not be inferred from a 1:1 slice.
+    static void MapAfterZeroGapThenMarkTests()
+    {
+        var seg = new List<OffsetSegment>();
+        seg.Add(new OffsetSegment(0, 2, 100, 102));
+        seg.Add(new OffsetSegment(2, 4, 102, 103)); // "\n\a" collapsed
+        seg.Add(new OffsetSegment(4, 6, 103, 105));
+        Eq(102, EditPlanner.MapTextToWord(seg, 0, 2), "gap then pair: insertion before the pair");
+        Eq(102, EditPlanner.MapTextToWord(seg, 0, 3), "gap then pair: insertion inside the pair");
+        Eq(103, EditPlanner.MapTextToWord(seg, 0, 4), "gap then pair: after the pair");
+        Eq(2, EditPlanner.MapWordToText(seg, 0, 102), "gap then pair: back-map to the start of the pair");
+        Eq(4, EditPlanner.MapWordToText(seg, 0, 103), "gap then pair: back-map after the pair");
+        Eq(105, EditPlanner.MapTextToWord(seg, 0, 6), "gap then pair: end of range");
+    }
+
+    // Every mapped segment must be contiguous in both text and Word space,
+    // and map back monotonically without ever landing inside a collapsed mark.
+    static void MapCoverageTests()
+    {
+        var seg = new List<OffsetSegment>();
+        seg.Add(new OffsetSegment(0, 2, 100, 102));
+        seg.Add(new OffsetSegment(2, 4, 102, 103)); // "\n\a"
+        seg.Add(new OffsetSegment(4, 5, 103, 104));
+        seg.Add(new OffsetSegment(5, 8, 106, 109)); // field gap 104..106
+        seg.Add(new OffsetSegment(8, 10, 109, 110)); // "\n\a"
+        for (int i = 0; i < seg.Count; i++)
+        {
+            if (i == 0) continue;
+            Eq(seg[i - 1].TextEnd, seg[i].TextStart, "map: text contiguous at " + i);
+            True(seg[i].WordStart >= seg[i - 1].WordEnd, "map: Word nondecreasing at " + i);
+        }
+        for (int t = 0; t <= 10; t++)
+        {
+            int w = EditPlanner.MapTextToWord(seg, 0, t);
+            True(w >= 100 && w <= 110, "map: in range at text " + t);
+            int back = EditPlanner.MapWordToText(seg, 0, w);
+            True(back >= 0 && back <= 10, "map: back in range at text " + t);
+        }
+        Eq(102, EditPlanner.MapTextToWord(seg, 0, 3), "map: position inside the pair stays before the mark");
+        Eq(110, EditPlanner.MapTextToWord(seg, 0, 10), "map: final range end");
+    }
+
+    // A hunk that spans a "\n\a" pair must never emit a Word edit whose range
+    // includes the collapsed cell mark at Word position 102.
+    static void PlanAcrossCollapsedMarkTests()
+    {
+        var seg = new List<OffsetSegment>();
+        seg.Add(new OffsetSegment(0, 2, 100, 102));
+        seg.Add(new OffsetSegment(2, 4, 102, 103)); // "\n\a"
+        seg.Add(new OffsetSegment(4, 6, 103, 105));
+        string refusal;
+        List<PlannedEdit> edits = EditPlanner.Plan(
+            new PlanInput { PaneText = "ab\n\acd", Hunks = new List<DiffHunk> { H(0, 6, "AB\n\aCD") }, Segments = seg },
+            out refusal);
+        True(refusal == null && edits != null, "collapsed mark: plan succeeds");
+        if (edits != null)
+            foreach (PlannedEdit e in edits)
+                True(!(e.Start <= 102 && e.End > 102), "collapsed mark: edit never covers the cell mark");
     }
 
     static void PlanRoundTripTests()

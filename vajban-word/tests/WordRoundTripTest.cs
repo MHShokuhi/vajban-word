@@ -337,6 +337,82 @@ static class WordRoundTripTest
             Check(!outcome.Changed, "no-op reports no change");
             Check(table.Cell(1, 1).Range.Text.Contains("الف"), "cell text kept after the no-op, got: " + table.Cell(1, 1).Range.Text.Replace("\a", "|"));
 
+            // selecting a whole table (its text ends on a cell/row mark) and
+            // applying a fix inside it must not be refused as a changed selection
+            doc.Content.Text = "مقدمه\r";
+            var tableForSel = doc.Content;
+            tableForSel.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+            table = doc.Tables.Add(tableForSel, 2, 2);
+            table.Cell(1, 1).Range.Text = "يك الف";
+            table.Cell(1, 2).Range.Text = "ب ب";
+            table.Cell(2, 1).Range.Text = "دو";
+            table.Cell(2, 2).Range.Text = "سه";
+            doc.Content.InsertAfter("پایان\r");
+            app.Selection.SetRange(table.Range.Start, table.Range.End);
+            snap = WordDocument.ReadSelection(app, out error);
+            Check(snap != null, "select whole table: " + (error ?? ""));
+            if (snap != null)
+            {
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("يك", "یک"), false);
+                Check(outcome.Ok, "apply to a selection of a whole table: " + outcome.Message);
+                Check(table.Cell(1, 1).Range.Text.Contains("یک"), "whole-table selection fixed the cell");
+            }
+
+            // a field/content control immediately before a cell mark must not
+            // break offset mapping for surrounding table and document edits
+            doc.Content.Text = "مقدمه\r";
+            var ctlTableRange = doc.Content;
+            ctlTableRange.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+            table = doc.Tables.Add(ctlTableRange, 1, 1);
+            table.Cell(1, 1).Range.Text = "ABC";
+            doc.Fields.Add(doc.Range(table.Cell(1, 1).Range.End - 1, table.Cell(1, 1).Range.End - 1), -1, "PAGE", true);
+            doc.Content.InsertAfter("پايان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            Check(snap != null, "read table ending with a field: " + (error ?? ""));
+            if (snap != null)
+            {
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("ABC", "ABD").Replace("پايان", "پایان"), false);
+                Check(outcome.Ok, "apply around a field before a cell mark: " + outcome.Message);
+                Check(table.Cell(1, 1).Range.Text.Contains("ABD"), "cell around field corrected");
+                Check(doc.Content.Text.Contains("پایان"), "text after table corrected");
+            }
+
+            // merged cell: inserting a paragraph at its end keeps the merge
+            doc.Content.Text = "مقدمه\r";
+            var mergedTableRange = doc.Content;
+            mergedTableRange.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+            table = doc.Tables.Add(mergedTableRange, 1, 2);
+            table.Cell(1, 1).Range.Text = "يك الف";
+            table.Cell(1, 1).Merge(table.Cell(1, 2));
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            Check(snap != null, "read merged cell: " + (error ?? ""));
+            if (snap != null)
+            {
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("يك الف\n\a", "يك الف\n\n\a"), false);
+                Check(outcome.Ok, "insert paragraph at merged cell end: " + outcome.Message);
+                Check(table.Cell(1, 1).Range.Text.Contains("يك الف"), "merged cell text kept");
+            }
+
+            // nested table: a cell-end insertion inside the inner table lands
+            // in the innermost cell, not between the inner and outer tables
+            doc.Content.Text = "مقدمه\r";
+            var outerRange = doc.Content;
+            outerRange.Collapse(Word.WdCollapseDirection.wdCollapseEnd);
+            table = doc.Tables.Add(outerRange, 1, 1);
+            table.Cell(1, 1).Range.Text = "بیرون\r";
+            Word.Table inner = table.Cell(1, 1).Range.Tables.Add(table.Cell(1, 1).Range, 1, 1);
+            inner.Cell(1, 1).Range.Text = "دو";
+            doc.Content.InsertAfter("پایان\r");
+            snap = WordDocument.ReadDocument(app, out error);
+            Check(snap != null, "read nested table: " + (error ?? ""));
+            if (snap != null)
+            {
+                outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("دو\n\a", "دو\n\n\a"), false);
+                Check(outcome.Ok, "insert at nested cell end: " + outcome.Message);
+                Check(inner.Cell(1, 1).Range.Text.Contains("دو"), "nested cell text kept");
+            }
+
             // a header with text is reported as not pulled
             doc.Content.Text = "متن سند\r";
             doc.Sections[1].Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary].Range.Text = "سرصفحه\r";
