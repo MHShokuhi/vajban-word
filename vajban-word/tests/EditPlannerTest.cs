@@ -377,17 +377,31 @@ class EditPlannerTest : TestAssert
         Refused(new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(0, 6, "abXYef") }, FixedSpans = fixedSpans },
             ObjectReason, "fixed span: replacement lost the fixed text");
 
-        // the hunk starts inside the fixed span
-        Refused(new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(3, 6, "dXf") }, FixedSpans = fixedSpans },
-            ObjectReason, "fixed span: hunk starts inside");
-
-        // the hunk ends inside the fixed span
-        Refused(new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(1, 3, "bcd") }, FixedSpans = fixedSpans },
-            ObjectReason, "fixed span: hunk ends inside");
-
-        // the text after the fixed span is still edited; the fixed text is kept
+        // starts inside the span with it unchanged: only the text after is edited
         string refusal;
         List<PlannedEdit> edits = EditPlanner.Plan(
+            new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(3, 6, "dXf") }, FixedSpans = fixedSpans },
+            out refusal);
+        True(refusal == null, "fixed span: unchanged start inside is allowed");
+        if (edits != null && edits.Count == 1) ExpectEdit(edits[0], 4, 6, "Xf", "fixed span: edit after the kept prefix");
+        else { fails++; Console.WriteLine("FAIL: fixed span: expected one edit after the kept prefix"); }
+
+        // a hunk that changes part of the fixed span is refused
+        Refused(new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(1, 3, "bcd") }, FixedSpans = fixedSpans },
+            ObjectReason, "fixed span: hunk ends inside with changed text");
+        Refused(new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(2, 4, "cX") }, FixedSpans = fixedSpans },
+            ObjectReason, "fixed span: hunk inside with changed text");
+
+        // the hunk ends inside the fixed span but keeps that part unchanged
+        edits = EditPlanner.Plan(
+            new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(0, 3, "abXc") }, FixedSpans = fixedSpans },
+            out refusal);
+        True(refusal == null, "fixed span: unchanged end inside is allowed");
+        if (edits != null && edits.Count == 1) ExpectEdit(edits[0], 0, 2, "abX", "fixed span: edit before the kept suffix");
+        else { fails++; Console.WriteLine("FAIL: fixed span: expected one edit before the kept suffix"); }
+
+        // the text after the fixed span is still edited; the fixed text is kept
+        edits = EditPlanner.Plan(
             new PlanInput { PaneText = "abcdef", Hunks = new List<DiffHunk> { H(0, 6, "abcdXef") }, FixedSpans = fixedSpans },
             out refusal);
         True(refusal == null, "fixed span: kept text is not a refusal");

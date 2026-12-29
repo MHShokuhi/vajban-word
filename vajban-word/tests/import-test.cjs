@@ -53,6 +53,21 @@ const send = (msg) => listener({ data: msg });
     send({ type: "word-text", id: "snap-2", mode: "document", text: sentence });
     assert(confirms === 0, "a pull after apply asks no confirmation");
 
+    // a long Word pull stays editable despite the public page's 1500-char cap
+    const longText = "سلام دنیا ".repeat(600);
+    send({ type: "word-text", id: "snap-long", mode: "document", text: longText });
+    await sleep(50);
+    assert(textEl.textContent === longText, "a long Word pull loads the whole text");
+    const beforeInput = new w.InputEvent("beforeinput", {
+        bubbles: true, cancelable: true, inputType: "insertText", data: "x"
+    });
+    textEl.dispatchEvent(beforeInput);
+    assert(!beforeInput.defaultPrevented, "typing in a long pulled document is not blocked");
+    // clear the long pull before the typing checks below
+    textEl.textContent = "";
+    textEl.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: "" }));
+    await sleep(50);
+
     // ordinary typing keeps its automatic fixes: the guard must not disable them
     textEl.textContent = "سلام دنيا";
     textEl.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: "سلام دنيا" }));

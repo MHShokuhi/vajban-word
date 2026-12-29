@@ -56,6 +56,8 @@
 #vjb-switch input:checked + .vjb-track::after { transform: translateX(-14px); }
 #vjb-status { margin-top: 4px; min-height: 0; color: var(--muted, #666a56); white-space: pre-wrap; }
 #vjb-status:empty { display: none; }
+/* the upstream 1500-char counter does not apply to whole Word documents */
+#counter { display: none !important; }
 #vjb-status.vjb-ok { color: var(--ok, #3d6b34); }
 #vjb-status.vjb-warn { color: var(--judge, #8a5a00); }
 #vjb-status.vjb-err { color: #b3261e; }

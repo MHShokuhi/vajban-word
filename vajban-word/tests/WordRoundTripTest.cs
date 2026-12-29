@@ -233,6 +233,26 @@ class WordRoundTripTest : TestAssert
             Check(doc.Content.Text.Contains("دیگر"), "selection text after field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
             Check(doc.Fields.Count == 1, "field kept after selection apply, count=" + doc.Fields.Count);
 
+            // a broken field result shares a diff token with the preceding word
+            doc.Content.Text = "AB CD\r";
+            doc.Fields.Add(doc.Range(2, 2), -1, "REF bm", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("AB", "AX"), false);
+            Check(outcome.Ok, "apply next to a word-sharing field result: " + outcome.Message);
+            Check(doc.Content.Text.Contains("AXError!"), "text before broken field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+            Check(doc.Fields.Count == 1, "broken field kept, count=" + doc.Fields.Count);
+
+            // a field nested in another field's code hides both results
+            doc.Content.Text = "ABCDEF\r";
+            doc.Fields.Add(doc.Range(2, 2), -1, "IF 1 = 1 \"yes\" \"no\"", true);
+            int codePos = doc.Fields[1].Code.Start + 1;
+            doc.Fields.Add(doc.Range(codePos, codePos), -1, "PAGE", true);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("B", "X"), false);
+            Check(outcome.Ok, "apply around a nested field: " + outcome.Message);
+            Check(doc.Content.Text.Contains("AXCDEF"), "text around nested field corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+            Check(doc.Fields.Count == 2, "nested fields kept, count=" + doc.Fields.Count);
+
             // a hunk crossing a field result keeps the result intact: extra text
             // goes after it, never inside it
             doc.Content.Text = "متن\r";
@@ -283,6 +303,39 @@ class WordRoundTripTest : TestAssert
                 Check(doc.InlineShapes.Count == 1, "picture still there after the refusal, count=" + doc.InlineShapes.Count);
             }
             finally { try { System.IO.File.Delete(png); } catch { } }
+
+            // a floating shape/text box takes a Word position but no text
+            // character: mapping must skip it and the shape must survive
+            doc.Content.Text = "AB CD\r";
+            object shapeAnchor = doc.Range(2, 2);
+            doc.Shapes.AddShape(1, 100, 100, 40, 40, ref shapeAnchor);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("B", "X").Replace("C", "Y"), false);
+            Check(outcome.Ok, "apply around a floating shape: " + outcome.Message);
+            Check(doc.Shapes.Count == 1, "floating shape kept, count=" + doc.Shapes.Count);
+            Check(doc.Content.Text.Contains("AX YD"), "text around floating shape corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+
+            doc.Content.Text = "AB CD\r";
+            object boxAnchor = doc.Range(2, 2);
+            doc.Shapes.AddTextbox((Microsoft.Office.Core.MsoTextOrientation)1, 100, 100, 60, 30, ref boxAnchor);
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("D", "Z"), false);
+            Check(outcome.Ok, "apply around a text box: " + outcome.Message);
+            Check(doc.Shapes.Count == 1, "text box kept, count=" + doc.Shapes.Count);
+            Check(doc.Content.Text.Contains("AB CZ"), "text around text box corrected, got: " + doc.Content.Text.Replace("\r", "|"));
+
+            // four floating shapes (the same +4 offset seen in a real report)
+            doc.Content.Text = "متن ساده\r";
+            for (int s = 0; s < 4; s++)
+            {
+                object anchorAt = doc.Range(1 + s, 1 + s);
+                doc.Shapes.AddShape(1, 100 + s * 20, 100, 10, 10, ref anchorAt);
+            }
+            snap = WordDocument.ReadDocument(app, out error);
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("ساده", "تازه"), false);
+            Check(outcome.Ok, "apply around several floating shapes: " + outcome.Message);
+            Check(doc.Shapes.Count == 4, "floating shapes kept, count=" + doc.Shapes.Count);
+            Check(doc.Content.Text.Contains("متن تازه"), "text with several floating shapes corrected, got: " + doc.Content.Text.Replace("\r", "|"));
 
             // a failed apply that made no edit must not undo the user's previous action
             doc.Content.Text = "الف ب\r";

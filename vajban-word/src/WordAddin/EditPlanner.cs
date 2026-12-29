@@ -473,13 +473,48 @@ namespace Vajban.WordAddin
             var result = new List<DiffHunk>();
             foreach (DiffHunk h in hunks)
             {
-                int pos = h.Start;
+                int start = h.Start;
+                int end = h.End;
                 string repl = h.Text;
                 bool ok = true;
+                bool drop = false;
                 foreach (ZeroSpan r in spans)
                 {
-                    if (r.End <= pos || r.Start >= h.End) continue;
-                    if (pos > r.Start || h.End < r.End) { ok = false; break; } // hunk starts or ends inside it
+                    if (r.End <= start || r.Start >= end) continue;
+                    if (start >= r.Start && end <= r.End)
+                    {
+                        // Fixed structure: only an identical replacement is allowed, and it is no edit.
+                        if (repl != paneText.Substring(start, end - start)) { ok = false; break; }
+                        drop = true;
+                        break;
+                    }
+                    if (start > r.Start && start < r.End)
+                    {
+                        // Starts inside it: the rest of the span stays unchanged.
+                        string prefix = paneText.Substring(start, r.End - start);
+                        if (!repl.StartsWith(prefix, StringComparison.Ordinal)) { ok = false; break; }
+                        repl = repl.Substring(prefix.Length);
+                        start = r.End;
+                        continue;
+                    }
+                    if (end > r.Start && end < r.End)
+                    {
+                        // Ends inside it: the covered part of the span stays unchanged.
+                        string suffix = paneText.Substring(r.Start, end - r.Start);
+                        if (!repl.EndsWith(suffix, StringComparison.Ordinal)) { ok = false; break; }
+                        repl = repl.Substring(0, repl.Length - suffix.Length);
+                        end = r.Start;
+                        break;
+                    }
+                }
+                if (!ok) return null;
+                if (drop) continue;
+
+                int pos = start;
+                foreach (ZeroSpan r in spans)
+                {
+                    if (r.Start < start || r.End > end) continue;
+                    if (r.End <= pos) continue;
                     string orig = paneText.Substring(r.Start, r.End - r.Start);
                     int k = repl.IndexOf(orig, StringComparison.Ordinal);
                     if (k < 0) { ok = false; break; }
@@ -493,8 +528,8 @@ namespace Vajban.WordAddin
                     repl = repl.Substring(k + orig.Length);
                 }
                 if (!ok) return null;
-                if ((pos < h.End || repl.Length > 0) && repl != paneText.Substring(pos, h.End - pos))
-                    result.Add(new DiffHunk(pos, h.End, repl));
+                if ((pos < end || repl.Length > 0) && repl != paneText.Substring(pos, end - pos))
+                    result.Add(new DiffHunk(pos, end, repl));
             }
             return result;
         }

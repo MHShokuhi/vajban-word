@@ -525,13 +525,9 @@ namespace Vajban.WordAddin
             finally { Release(r); }
         }
 
-        // Word positions include characters with no text counterpart: field
-        // codes, field end markers and content-control tags. Collect them as
-        // zero-text spans, then synchronize the text with Word positions in one
-        // pass. Table \r\a marks are handled by ConsumeTo (two text characters,
-        // one Word position). No per-character COM calls, so it stays usable on
-        // very large documents. Field results are reported separately: their
-        // text is editable-looking but belongs to a field.
+        // Word positions without story text (field codes/markers, content-control
+        // tags, floating shape anchors) are gaps; AlignWordRange finds unknown
+        // ones by comparing Word's range text. Field results are reported apart.
         static bool TryBuildOffsetSegments(Word.Document doc, Word.Range content, string text,
                                            out List<OffsetSegment> segments, out List<ZeroSpan> fieldResults)
         {
@@ -571,7 +567,7 @@ namespace Vajban.WordAddin
                         }
                         finally { Release(result); }
                     }
-                    catch { return false; }
+                    catch { }
                     finally { Release(code); }
                 }
                 foreach (Word.ContentControl control in content.ContentControls)
@@ -586,8 +582,25 @@ namespace Vajban.WordAddin
                         if (start > content.Start) AddGap(gaps, start - 1, start);
                         if (end < content.End) AddGap(gaps, end, end + 1);
                     }
-                    catch { return false; }
+                    catch { }
                     finally { Release(controlRange); }
+                }
+                // A floating shape (text box, picture, WordArt...) has an anchor
+                // that takes one Word position but no text character. Its own
+                // text lives in another story and is not part of content.
+                foreach (Word.Shape shape in doc.Shapes)
+                {
+                    Word.Range anchor = null;
+                    try
+                    {
+                        anchor = shape.Anchor;
+                        if (anchor.StoryType != Word.WdStoryType.wdMainTextStory) continue;
+                        int start = anchor.Start;
+                        if (start < content.Start || start >= content.End) continue;
+                        AddGap(gaps, start, start + 1);
+                    }
+                    catch { }
+                    finally { Release(anchor); }
                 }
             }
             catch { return false; }
@@ -614,11 +627,11 @@ namespace Vajban.WordAddin
             {
                 if (merged[i].End <= wordPos) continue;
                 if (merged[i].Start < wordPos) return false;
-                if (!ConsumeTo(doc, text, merged[i].Start, segments, ref textPos, ref wordPos)) return false;
+                if (!AlignWordRange(doc, wordPos, merged[i].Start, text, ref textPos, segments)) return false;
                 wordPos = merged[i].End;
             }
-            if (!ConsumeTo(doc, text, content.End, segments, ref textPos, ref wordPos)) return false;
-            return textPos == text.Length && wordPos == content.End;
+            if (!AlignWordRange(doc, wordPos, content.End, text, ref textPos, segments)) return false;
+            return textPos == text.Length;
         }
 
         static void AddGap(List<ZeroSpan> gaps, int start, int end)
@@ -626,75 +639,118 @@ namespace Vajban.WordAddin
             if (end > start) gaps.Add(new ZeroSpan(start, end));
         }
 
-        // Consumes text until the Word position targetWord. Normal characters
-        // advance both by one; a \r\a table mark advances text by two and Word
-        // by one. Known field/content-control gaps are skipped by the caller.
-        // Anything else that takes a Word position but has no text is probed
-        // and skipped here, so an unknown structural mark cannot block an apply.
-        static bool ConsumeTo(Word.Document doc, string text, int targetWord, List<OffsetSegment> segments, ref int textPos, ref int wordPos)
+        // Text index after `words` Word positions: one character each, except a
+        // \r\a cell mark takes two. -1 if the text ends first.
+        static int PredictWordEnd(string text, int start, int words)
         {
-            if (targetWord < wordPos) return false;
-            int p = textPos;
-            int w = wordPos;
-            int segStart = p;
-            int segWord = w;
-            while (w < targetWord)
+            int p = start;
+            for (int i = 0; i < words; i++)
             {
-                if (p >= text.Length)
-                {
-                    if (!SkipZeroText(doc, ref w, segments, ref segStart, ref segWord, p)) return false;
-                    continue;
-                }
-                int pair = text.IndexOf("\r\a", p, text.Length - p, StringComparison.Ordinal);
-                int normal = pair < 0 ? text.Length - p : pair - p;
-                int need = targetWord - w;
-                if (need <= normal)
-                {
-                    p += need;
-                    w += need;
-                }
-                else
-                {
-                    p += normal;
-                    w += normal;
-                    if (p + 1 < text.Length && text[p] == '\r' && text[p + 1] == '\a')
-                    {
-                        // Close the 1:1 slice before the mark, then record the
-                        // collapse explicitly (2 text chars, 1 Word position).
-                        if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord, segWord + (p - segStart)));
-                        segments.Add(new OffsetSegment(p, p + 2, w, w + 1));
-                        p += 2;
-                        w += 1;
-                        segStart = p;
-                        segWord = w;
-                    }
-                    else if (!SkipZeroText(doc, ref w, segments, ref segStart, ref segWord, p))
-                    {
-                        return false;
-                    }
-                }
+                if (p >= text.Length) return -1;
+                p += (p + 1 < text.Length && text[p] == '\r' && text[p + 1] == '\a') ? 2 : 1;
             }
-            if (p > segStart) segments.Add(new OffsetSegment(segStart, p, segWord, segWord + (p - segStart)));
-            textPos = p;
-            wordPos = w;
-            return true;
+            return p;
         }
 
-        static bool SkipZeroText(Word.Document doc, ref int wordPos, List<OffsetSegment> segments, ref int segStart, ref int segWord, int textPos)
+        // Maps a clean run: one character per Word position, \r\a collapsed to one.
+        static void AddCleanSegments(string text, int start, int end, int wordStart, List<OffsetSegment> segments)
         {
-            Word.Range probe = null;
+            int p = start;
+            int w = wordStart;
+            while (p < end)
+            {
+                if (p + 1 < end && text[p] == '\r' && text[p + 1] == '\a')
+                {
+                    segments.Add(new OffsetSegment(p, p + 2, w, w + 1));
+                    p += 2;
+                    w += 1;
+                    continue;
+                }
+                int segStart = p;
+                int segWord = w;
+                while (p < end && !(p + 1 < end && text[p] == '\r' && text[p + 1] == '\a'))
+                {
+                    p++;
+                    w++;
+                }
+                segments.Add(new OffsetSegment(segStart, p, segWord, segWord + (p - segStart)));
+            }
+        }
+
+        static string RangeText(Word.Document doc, int start, int end, out bool ok)
+        {
+            Word.Range r = null;
             try
             {
-                probe = doc.Range(wordPos, wordPos + 1);
-                if (probe.Text.Length != 0) return false;
+                r = doc.Range(start, end);
+                ok = true;
+                return r.Text ?? "";
             }
-            catch { return false; }
-            finally { Release(probe); }
-            if (textPos > segStart) segments.Add(new OffsetSegment(segStart, textPos, segWord, segWord + (textPos - segStart)));
-            wordPos++;
-            segStart = textPos;
-            segWord = wordPos;
-            return true;
+            catch
+            {
+                ok = false;
+                return "";
+            }
+            finally { Release(r); }
+        }
+
+        static bool MatchesText(string actual, string text, int textPos)
+        {
+            return actual.Length <= text.Length - textPos &&
+                   string.CompareOrdinal(actual, 0, text, textPos, actual.Length) == 0;
+        }
+
+        static bool SpanMatches(Word.Document doc, int w0, int words, string text, int textPos)
+        {
+            int predicted = PredictWordEnd(text, textPos, words);
+            if (predicted < 0) return false;
+            bool ok;
+            string actual = RangeText(doc, w0, w0 + words, out ok);
+            return ok && actual.Length == predicted - textPos && MatchesText(actual, text, textPos);
+        }
+
+        // Synchronizes text at textPos with Word positions [w0, w1). Ranges with
+        // no matching story text (hidden structure) are skipped; clean ranges
+        // cost one range read, others binary-search the first gap.
+        static bool AlignWordRange(Word.Document doc, int w0, int w1, string text, ref int textPos, List<OffsetSegment> segments)
+        {
+            int words = w1 - w0;
+            if (words < 0) return false;
+            if (words == 0) return true;
+            int predicted = PredictWordEnd(text, textPos, words);
+            bool ok;
+            string actual = RangeText(doc, w0, w1, out ok);
+            if (!ok) return false;
+            if (predicted >= 0 && actual.Length == predicted - textPos && MatchesText(actual, text, textPos))
+            {
+                AddCleanSegments(text, textPos, predicted, w0, segments);
+                textPos = predicted;
+                return true;
+            }
+            if (words == 1)
+            {
+                // No match at a single position: hidden structure (zero text,
+                // or a nested field result absent from the story text).
+                return true;
+            }
+            int lo = 1, hi = words;
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (SpanMatches(doc, w0, mid, text, textPos)) lo = mid + 1;
+                else hi = mid;
+            }
+            int oddOffset = lo - 1;
+            int oddPos = w0 + oddOffset;
+            if (oddOffset > 0)
+            {
+                int pred = PredictWordEnd(text, textPos, oddOffset);
+                if (pred < 0) return false;
+                AddCleanSegments(text, textPos, pred, w0, segments);
+                textPos = pred;
+            }
+            if (!AlignWordRange(doc, oddPos, oddPos + 1, text, ref textPos, segments)) return false;
+            return AlignWordRange(doc, oddPos + 1, w1, text, ref textPos, segments);
         }
 
         // Text positions of embedded objects (inline pictures, OLE objects) in

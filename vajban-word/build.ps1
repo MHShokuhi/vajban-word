@@ -119,7 +119,8 @@ if (-not $SkipWeb) {
         'vjbExternal',
         'pendingAuto = external ? "none"',
         'function reversedBracket',
-        '!reversedBracket(m, text)'
+        '!reversedBracket(m, text)',
+        '(Word pane: no 1500-char cap)'
     )
     if (Test-Path $appBackup) {
         $backupText = [IO.File]::ReadAllText($appBackup)
@@ -184,6 +185,12 @@ if (-not $SkipWeb) {
         '});'
     ) -join "`n"
     Set-AppPatch $anchor $replacement 'hover hit test'
+
+    # The public page caps text at 1500 characters (long texts froze phone
+    # browsers); the add-in pulls whole Word documents, so lift the cap.
+    $maxAnchor = 'const MAX_TEXT = 1500;'
+    $maxReplacement = 'const MAX_TEXT = 1000000000; // (Word pane: no 1500-char cap)'
+    Set-AppPatch $maxAnchor $maxReplacement 'lift the 1500-char cap'
 
     # Word pane: a text pulled from Word is a load, not typing, so the page must
     # not run its automatic fixes over it. Patching keeps vajban-src syncable;
