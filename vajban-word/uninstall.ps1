@@ -27,8 +27,8 @@ if (-not (Test-Path $modulePath)) { $modulePath = Join-Path $here 'app\VajbanCom
 if (-not (Test-Path $modulePath)) { throw 'VajbanCommon.psm1 not found next to uninstall.ps1 or in app\; the package is incomplete.' }
 Import-Module $modulePath -Force
 
-$addinClsid = Get-VajbanClsid Addin
-$ctrlClsid = Get-VajbanClsid TaskPane
+$addinClsid = Get-VajbanId Addin Clsid
+$ctrlClsid = Get-VajbanId TaskPane Clsid
 
 if (Get-Process WINWORD -ErrorAction SilentlyContinue) {
     throw 'Word is running: close it and run uninstall.ps1 again.'

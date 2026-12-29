@@ -28,6 +28,7 @@ namespace Vajban.WordAddin
         // Word caps a document at 32 MB of text: a longer pull/apply payload is
         // not a document and is rejected instead of exhausting memory.
         internal const int MaxTextLength = 32 * 1024 * 1024;
+        const string CrashMessage = "نمایش صفحه از کار افتاد. پنل را ببندید و دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.";
 
         readonly WebView2 _web;
         // one entry per queued message: the type is kept next to the JSON so an
@@ -241,7 +242,7 @@ namespace Vajban.WordAddin
             Log.Info("webview: process failed: " + e.ProcessFailedKind + " exit=" + e.ExitCode);
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.BrowserProcessExited)
             {
-                ShowFallback("نمایش صفحه از کار افتاد. پنل را ببندید و دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.");
+                ShowFallback(CrashMessage);
                 return;
             }
             if (e.ProcessFailedKind == CoreWebView2ProcessFailedKind.RenderProcessUnresponsive)
@@ -260,7 +261,7 @@ namespace Vajban.WordAddin
                 CoreWebView2 core = _web.CoreWebView2;
                 if (core == null)
                 {
-                    ShowFallback("نمایش صفحه از کار افتاد. پنل را ببندید و دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.");
+                    ShowFallback(CrashMessage);
                     return;
                 }
                 core.Reload();
@@ -268,7 +269,7 @@ namespace Vajban.WordAddin
             catch (Exception ex)
             {
                 Log.Info("webview: reload after process failure failed: " + ex.Message);
-                ShowFallback("نمایش صفحه از کار افتاد. پنل را ببندید و دوباره باز کنید؛ جزئیات در پروندهٔ گزارش (vajban.log) است.");
+                ShowFallback(CrashMessage);
             }
         }
 
@@ -538,16 +539,6 @@ namespace Vajban.WordAddin
             msg["mode"] = snap.Mode;
             msg["text"] = snap.PaneText;
             Send(msg);
-        }
-
-        public void SendApplied(bool ok, string message)
-        {
-            SendApplied(ok, message, false, null);
-        }
-
-        public void SendApplied(bool ok, string message, bool noop)
-        {
-            SendApplied(ok, message, noop, null);
         }
 
         public void SendApplied(bool ok, string message, bool noop, string id)

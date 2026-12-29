@@ -1,16 +1,8 @@
 using System;
 using Vajban.WordAddin;
 
-static class ReleaseTest
+class ReleaseTest : TestAssert
 {
-    static int fails;
-
-    static void Check(bool cond, string what)
-    {
-        if (cond) Console.WriteLine("ok: " + what);
-        else { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
     static void Main()
     {
         Check(ReleaseChecker.IsNewer("v1.1.0", "1.0.0"), "newer minor release");
@@ -39,7 +31,6 @@ static class ReleaseTest
         Check(!ReleaseChecker.IsNewer("1.0.0", null), "null installed version is ignored");
         Check(!ReleaseChecker.IsNewer(null, null), "two nulls are ignored");
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

@@ -340,16 +340,18 @@
         meta.textContent = v;
     }
 
+    function startApply(text) {
+        post({ type: "apply-text", id: received.id, mode: received.mode, text: text });
+        beginApply(received.id, text);
+        renderState();
+        status("در حال اعمال در ورد…");
+    }
     getSel.onclick = function () { post({ type: "get-text", mode: "selection" }); };
     getDoc.onclick = function () { post({ type: "get-text", mode: "document" }); };
     applyBtn.onclick = function () {
         if (applyPending !== null) return;
         if (!received) { status("اول متن را از ورد بگیرید.", "warn"); return; }
-        var text = readText();
-        post({ type: "apply-text", id: received.id, mode: received.mode, text: text });
-        beginApply(received.id, text);
-        renderState();
-        status("در حال اعمال در ورد…");
+        startApply(readText());
     };
     settingsBtn.onclick = function () {
         pop.hidden = !pop.hidden;
@@ -458,11 +460,7 @@
                 if (!received) { status("اول متن را از ورد بگیرید.", "warn"); post({ type: "debug", event: "request-apply-no-snapshot" }); break; }
                 if (applyPending !== null) { post({ type: "debug", event: "request-apply-busy" }); break; }
                 post({ type: "debug", event: "request-apply", hasSnapshot: true });
-                var applyText = readText();
-                post({ type: "apply-text", id: received.id, mode: received.mode, text: applyText });
-                beginApply(received.id, applyText);
-                renderState();
-                status("در حال اعمال در ورد…");
+                startApply(readText());
                 break;
         }
     }

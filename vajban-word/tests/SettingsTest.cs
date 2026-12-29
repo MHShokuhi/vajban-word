@@ -5,20 +5,8 @@ using Vajban.WordAddin;
 
 // Load/Save go through Paths.SettingsFile, the real per-user file: the test
 // backs it up and restores it, so a developer's settings survive a run.
-static class SettingsTest
+class SettingsTest : TestAssert
 {
-    static int fails = 0;
-
-    static void True(bool cond, string what)
-    {
-        if (!cond) { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
-    static void Eq(int expected, int actual, string what)
-    {
-        if (expected != actual) { fails++; Console.WriteLine("FAIL: " + what + " (expected " + expected + ", got " + actual + ")"); }
-    }
-
     static void WriteSettings(string text)
     {
         File.WriteAllText(Paths.SettingsFile, text);
@@ -112,7 +100,6 @@ static class SettingsTest
             else if (File.Exists(file)) File.Delete(file);
         }
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

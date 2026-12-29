@@ -6,13 +6,8 @@ are the installer scripts, the WebView2 message bridge and file handling.
 
 ## Supported versions
 
-Only the latest release gets fixes. Check `vajban-word/VERSION` (or the About
-dialog in Word) for your version.
-
-| Version | Supported |
-| --- | --- |
-| Latest release | Yes |
-| Older releases | No - update first |
+Only the latest release gets fixes; check `vajban-word/VERSION` (or the About
+dialog in Word) for your version and update first if it is older.
 
 ## Reporting a vulnerability
 

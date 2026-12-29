@@ -1,18 +1,7 @@
 // Runs the Word bridge against a fake chrome.webview + the real vajban page markup hooks.
 const fs = require("fs");
 const path = require("path");
-const { createRequire } = require("module");
-// jsdom comes from the vajban-src workspace, wherever the repository is checked out
-const repoRoot = process.argv[2] || path.resolve(__dirname, "../../vajban-src");
-function loadJsdom() {
-    let lastErr;
-    for (const dir of [repoRoot, path.join(repoRoot, "vajban-src"), path.resolve(__dirname, "../../vajban-src")]) {
-        try { return createRequire(path.join(dir, "package.json"))("jsdom"); }
-        catch (e) { if (e.code !== "MODULE_NOT_FOUND") throw e; lastErr = e; }
-    }
-    throw lastErr;
-}
-const { JSDOM } = loadJsdom();
+const { JSDOM, assert } = require("./test-util.cjs");
 
 const bridgeSource = fs.readFileSync(path.join(__dirname, "../ui/bridge.js"), "utf8");
 const bridgeCss = fs.readFileSync(path.join(__dirname, "../ui/bridge.css"), "utf8");
@@ -54,10 +43,6 @@ doc.querySelector('[data-nav="-1"]').addEventListener("click", () => prevClicks+
 
 w.eval(bridgeSource);
 
-function assert(cond, what) {
-    if (!cond) { console.error("FAIL: " + what); process.exitCode = 1; }
-    else console.log("ok: " + what);
-}
 function send(msg) { listener({ data: msg }); }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // poll instead of sleeping a fixed time: resolves true as soon as cond() holds

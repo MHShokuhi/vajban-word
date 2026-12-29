@@ -3,10 +3,8 @@ using System.Collections.Generic;
 using System.Text;
 using Vajban.WordAddin;
 
-static class DiffTest
+class DiffTest : TestAssert
 {
-    static int fails = 0;
-
     static void Check(string a, string b)
     {
         List<DiffHunk> hunks = Diff.Compute(a, b);
@@ -34,11 +32,6 @@ static class DiffTest
         }
     }
 
-    static string Esc(string s)
-    {
-        return s.Replace("\r", "\\r").Replace("\n", "\\n").Replace("\a", "\\a");
-    }
-
     static void Main()
     {
         Check("", "");
@@ -56,11 +49,11 @@ static class DiffTest
         // minimality: a small change stays a small hunk, not one whole-text replacement
         List<DiffHunk> one = Diff.Compute("abc def", "abc def ghi");
         bool ok = one.Count == 1 && one[0].Start == 7 && one[0].End == 7 && one[0].Text == " ghi";
-        if (!ok) { fails++; Console.WriteLine("FAIL: an appended word is not one insertion hunk"); }
+        True(ok, "an appended word is not one insertion hunk");
         one = Diff.Compute("xxx middle yyy", "xxx CHANGED yyy");
         ok = one.Count == 1 && one[0].Start == 4 && one[0].End == 10 && one[0].Text == "CHANGED";
-        if (!ok) { fails++; Console.WriteLine("FAIL: a replaced word does not give one tight hunk"); }
-        if (Diff.Compute("abc", "abc").Count != 0) { fails++; Console.WriteLine("FAIL: identical text gives hunks"); }
+        True(ok, "a replaced word does not give one tight hunk");
+        True(Diff.Compute("abc", "abc").Count == 0, "identical text gives hunks");
 
         var rnd = new Random(1234);
         // Word text: Persian letters, digits, whitespace, table marks, control
@@ -90,8 +83,8 @@ static class DiffTest
         bool manyApprox;
         List<DiffHunk> manyHunks = Diff.Compute(manyOrig, manyRev, out manyApprox);
         Check(manyOrig, manyRev);
-        if (manyApprox) { fails++; Console.WriteLine("FAIL: sparse edits in a long document are approximated"); }
-        if (manyHunks.Count != 2000) { fails++; Console.WriteLine("FAIL: expected one hunk per paragraph, got " + manyHunks.Count); }
+        True(!manyApprox, "sparse edits in a long document are approximated");
+        True(manyHunks.Count == 2000, "expected one hunk per paragraph, got " + manyHunks.Count);
 
         // paragraphs inserted, removed, and blank lines kept
         string withInsert = manyOrig.Insert(manyOrig.IndexOf("شمارهٔ 1000"), "یک بند تازه.\n");
@@ -115,11 +108,10 @@ static class DiffTest
         // of replacing a huge range and losing its formatting
         bool approximate;
         Diff.Compute(bigA.ToString(), bigB.ToString(), out approximate);
-        if (!approximate) { fails++; Console.WriteLine("FAIL: the huge diff is not marked approximate"); }
+        True(approximate, "the huge diff is not marked approximate");
         Diff.Compute("الف ب", "الف ج", out approximate);
-        if (approximate) { fails++; Console.WriteLine("FAIL: a small diff is marked approximate"); }
+        True(!approximate, "a small diff is marked approximate");
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

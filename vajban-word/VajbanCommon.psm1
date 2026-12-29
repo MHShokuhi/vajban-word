@@ -16,24 +16,21 @@ $script:TaskPaneClsid = '{9A4D3F27-8B1E-4E6D-8C5A-2D7F0B3E6C92}'
 $script:AddinProgId = 'Vajban.WordAddin'
 $script:TaskPaneProgId = 'Vajban.TaskPaneControl'
 
-function Get-VajbanClsid {
+function Get-VajbanId {
     <#
     .SYNOPSIS
-        Returns the COM CLSID of the add-in or of its task pane control.
+        Returns the COM CLSID or ProgID of the add-in or of its task pane control.
     #>
-    param([ValidateSet('Addin', 'TaskPane')][string]$Component = 'Addin')
+    param(
+        [ValidateSet('Addin', 'TaskPane')][string]$Component = 'Addin',
+        [ValidateSet('Clsid', 'ProgId')][string]$Kind = 'Clsid'
+    )
+    if ($Kind -eq 'ProgId') {
+        if ($Component -eq 'TaskPane') { return $script:TaskPaneProgId }
+        return $script:AddinProgId
+    }
     if ($Component -eq 'TaskPane') { return $script:TaskPaneClsid }
     return $script:AddinClsid
-}
-
-function Get-VajbanProgId {
-    <#
-    .SYNOPSIS
-        Returns the COM ProgID of the add-in or of its task pane control.
-    #>
-    param([ValidateSet('Addin', 'TaskPane')][string]$Component = 'Addin')
-    if ($Component -eq 'TaskPane') { return $script:TaskPaneProgId }
-    return $script:AddinProgId
 }
 
 function Get-WordBitness {
@@ -155,4 +152,4 @@ function Remove-DisabledAddinEntries {
     }
 }
 
-Export-ModuleMember -Function Get-VajbanClsid, Get-VajbanProgId, Get-WordBitness, Get-DisabledAddinEntries, Remove-DisabledAddinEntries
+Export-ModuleMember -Function Get-VajbanId, Get-WordBitness, Get-DisabledAddinEntries, Remove-DisabledAddinEntries

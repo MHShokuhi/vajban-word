@@ -4,42 +4,8 @@ using System.Text;
 using Vajban.WordAddin;
 
 // Unit tests for the pure edit planner: no COM, no Word.
-static class EditPlannerTest
+class EditPlannerTest : TestAssert
 {
-    static int fails = 0;
-
-    static void True(bool cond, string what)
-    {
-        if (!cond) { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
-    static void Eq(int expected, int actual, string what)
-    {
-        if (expected != actual)
-        {
-            fails++;
-            Console.WriteLine("FAIL: " + what + " (expected " + expected + ", got " + actual + ")");
-        }
-    }
-
-    static void Eq(string expected, string actual, string what)
-    {
-        if (expected != actual)
-        {
-            fails++;
-            Console.WriteLine("FAIL: " + what + " (expected " + Esc(expected) + ", got " + Esc(actual) + ")");
-        }
-    }
-
-    static string Esc(string s)
-    {
-        if (s == null) return "<null>";
-        return "\"" + s.Replace("\\", "\\\\").Replace("\r", "\\r").Replace("\n", "\\n")
-            .Replace("\a", "\\a").Replace("\u0001", "\\u0001").Replace("\u0002", "\\u0002")
-            .Replace("\u0003", "\\u0003").Replace("\u0005", "\\u0005").Replace("\u0008", "\\u0008")
-            .Replace("\uFFFC", "\\uFFFC") + "\"";
-    }
-
     static DiffHunk H(int start, int end, string text) { return new DiffHunk(start, end, text); }
 
     static PlanInput Input(string paneText, List<DiffHunk> hunks)
@@ -131,8 +97,7 @@ static class EditPlannerTest
         NoOpTests();
         FieldResultTextSpansTests();
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 
     static void ToWordTests()

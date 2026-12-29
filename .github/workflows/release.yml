@@ -4,8 +4,8 @@ name: Release
 # makes a useless release. Bump vajban-word/VERSION first; the tag is v<version>.
 #
 # Two jobs on purpose: the build job runs all third-party/upstream build code
-# with a read-only token, and only the publish job - which just calls
-# `gh release create` - ever sees a write token.
+# through the shared Build workflow with a read-only token, and only the
+# publish job - which just calls `gh release create` - ever sees a write token.
 
 on:
   workflow_dispatch:
@@ -21,118 +21,12 @@ jobs:
   build:
     # only the default branch may publish; a manual run on a feature branch is skipped
     if: github.ref == 'refs/heads/main'
-    runs-on: windows-latest
+    uses: ./.github/workflows/build.yml
+    with:
+      release: true
     permissions:
       contents: read
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-
-      - name: Read the add-in version
-        id: version
-        shell: pwsh
-        run: |
-          $v = (Get-Content vajban-word/VERSION -Raw).Trim()
-          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "vajban-word/VERSION must look like 1.0.0, got '$v'" }
-          "version=$v" >> $env:GITHUB_OUTPUT
-          "tag=v$v" >> $env:GITHUB_OUTPUT
-
-      - name: Refuse to reuse an existing release
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ steps.version.outputs.tag }}
-        run: |
-          gh release view "$env:TAG" *> $null
-          if ($LASTEXITCODE -eq 0) { throw "release $env:TAG already exists: bump vajban-word/VERSION first" }
-          $LASTEXITCODE = 0
-          # refuse a downgrade: VERSION must exceed the latest published release
-          $latestTag = gh api "repos/{owner}/{repo}/releases/latest" --jq .tag_name 2>$null
-          if ($LASTEXITCODE -eq 0 -and $latestTag) {
-            $latestTag = $latestTag.Trim()
-            # old releases are tagged like "vajban-word 1.1.2": take the version out of the label
-            $found = [regex]::Match($latestTag, '\d+\.\d+(?:\.\d+){0,2}')
-            [version]$latestVer = $null
-            if ($found.Success -and [version]::TryParse($found.Value, [ref]$latestVer)) {
-              $thisVer = [version]$env:TAG.TrimStart('v')
-              if ($thisVer -le $latestVer) { throw "VERSION $thisVer is not newer than the latest release ${latestTag}: bump vajban-word/VERSION first" }
-            }
-            else { Write-Warning "latest release tag '$latestTag' has no version; skipping the downgrade check" }
-          }
-          $LASTEXITCODE = 0
-          Write-Host "will create $env:TAG"
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          # pinned, not lts/*: jsdom 31 needs ^22.22.2 || ^24.15.0 || >=26.0.0
-          # (the lockfile's strictest engine requirement) and dev runs node 26
-          node-version: 26
-          cache: npm
-          cache-dependency-path: vajban-src/package-lock.json
-
-      - name: Office PIAs from NuGet
-        shell: pwsh
-        run: ./scripts/get-pias.ps1 -NoPause
-
-      - name: Build and test
-        shell: pwsh
-        run: ./vajban-word/build.ps1 -Test -NoPause
-
-      - name: Upstream web tests
-        shell: pwsh
-        working-directory: vajban-src
-        run: npm test -w packages/web
-
-      - name: Package
-        shell: pwsh
-        run: ./vajban-word/package.ps1 -NoPause
-
-      - name: Checksums and VirusTotal
-        shell: pwsh
-        env:
-          VT_API_KEY: ${{ secrets.VT_API_KEY }}
-        run: ./scripts/scan-virustotal.ps1 -FilePath vajban-word/release/vajban-word.zip -OutFile vt-notes.md -NoPause
-
-      - name: Write the release notes
-        shell: pwsh
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: |
-          $upstream = (Get-Content vajban-src/UPSTREAM.txt | Where-Object { $_ -match '^commit=' }) -replace '^commit=', ''
-          if (-not $upstream) { $upstream = 'unknown' }
-          $lines = @(
-            "vajban-word $env:VERSION - the offline Word add-in around the vajban Persian proofreader.",
-            "",
-            "Requires Word on Windows, .NET Framework 4.8 and the WebView2 runtime.",
-            "",
-            "Install: extract vajban-word.zip and run",
-            "    powershell -ExecutionPolicy Bypass -File install.ps1",
-            "or run .\vajban-word\install.ps1 from the repository.",
-            "",
-            'If Windows shows "Open File - Security Warning" for install.ps1 or',
-            'uninstall.ps1, click Open (keep the warning enabled). The installer',
-            'prints SHA-256 checksums to compare with the release page.',
-            'The dialog is shown in open-file-security-warning.jpg inside the zip.',
-            "",
-            "Word add-in: https://github.com/MHShokuhi/vajban-word (MITNC-1.0).",
-            "Upstream vajban engine: $upstream (NavidBerahmand/vajban, PolyForm Noncommercial 1.0.0)."
-          )
-          if (Test-Path vt-notes.md) { $lines += ''; $lines += (Get-Content vt-notes.md) }
-          $lines -join "`n" | Set-Content release-notes.md -Encoding utf8
-          # one flat folder, so the downloaded artifact has both files at the top
-          New-Item -ItemType Directory -Force release-artifacts | Out-Null
-          Copy-Item vajban-word/release/vajban-word.zip release-artifacts
-          Copy-Item release-notes.md release-artifacts
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: vajban-word-release
-          path: release-artifacts/
-          if-no-files-found: error
+    secrets: inherit
 
   publish:
     # the only job with a write token: it never runs build code, it just

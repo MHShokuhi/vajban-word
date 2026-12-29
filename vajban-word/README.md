@@ -11,16 +11,15 @@ repository).
 
 ## Requirements
 
-- Microsoft Word on Windows (32-bit, 64-bit or ARM64)
+- Microsoft Word on Windows (32-bit, 64-bit or ARM64): Microsoft 365 and Office
+  LTSC 2024 are the supported targets; Office 2021 support ends in October 2026.
+  Word 2016/2019 and Windows 10 are past support (October 2025): the add-in
+  still runs there but gets no fixes.
 - .NET Framework 4.8 (ships with Windows 10/11 and Office)
 - WebView2 runtime (present with current Office/Edge; otherwise install the
   Evergreen runtime from Microsoft)
 - For building: the vajban source snapshot (`..\vajban-src`), Node.js/npm,
   and the .NET Framework compiler that ships with Windows
-
-Microsoft 365 and Office LTSC 2024 are the supported targets; Office 2021
-support ends in October 2026. Word 2016/2019 and Windows 10 are already past
-support (October 2025): the add-in still runs there but gets no fixes.
 
 ## Build and install
 
@@ -67,11 +66,8 @@ away from it is blocked (external web links open in the default browser).
   the pane closes and the other buttons are off; re-enable from the ribbon.
 - **پنل واج‌بان**: opens the task pane with the full vajban editor.
 - **بررسی انتخاب / بررسی سند**: pull the selection or the main document text
-  into the pane. Headers, footers, footnotes and text boxes are not supported
-  (the pane warns when a header/footer has text); table cells, merged cells and
-  nested tables are read and edited, including a selection that spans a whole
-  table, and cell/row marks stay in place on apply. Pulling again while the pane
-  has unsaved edits asks for confirmation first.
+  into the pane (main document only, see Word limitations below). Pulling again
+  while the pane has unsaved edits asks for confirmation first.
 - Fix the text in the pane (per-suggestion accept, «درست‌کن», the other editor
   tools), then **اعمال در ورد** (or «به ورد بده» in the pane).
 - Write-back is diff-based: only changed words are replaced, so formatting,
@@ -156,35 +152,12 @@ vajban-word/
 
 ## Tests
 
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build.ps1 -Test   # diff, bridge, protocol contract, release version and WebView origin tests
-```
-
-Word round-trip (needs Word installed) - easiest via `.\build.ps1 -WordTest`, which
-compiles and runs it and skips with a message when Word is unavailable; by hand:
-
-```powershell
-# from the repo root, with the built add-in in vajban-word\dist
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /out:vajban-word\dist\WordRoundTripTest.exe `
-  /r:vajban-word\dist\Vajban.WordAddin.dll `
-  /r:"$env:WINDIR\assembly\GAC_MSIL\Microsoft.Office.Interop.Word\15.0.0.0__71e9bce111e9429c\Microsoft.Office.Interop.Word.dll" `
-  /r:"$env:WINDIR\assembly\GAC_MSIL\office\15.0.0.0__71e9bce111e9429c\office.dll" `
-  vajban-word\tests\WordRoundTripTest.cs
-vajban-word\dist\WordRoundTripTest.exe
-```
-
-End-to-end self test inside Word (opens a new temporary document - never the
-active one - round-trips text through the pane, asserts the result and fails on
-a timeout; logs to `%APPDATA%\vajban\vajban.log`):
-
-```powershell
-$env:VAJBAN_SMOKE = '1'
-$word = New-Object -ComObject Word.Application
-$word.Visible = $true
-Start-Sleep -Seconds 25
-$word.Quit()
-Get-Content "$env:APPDATA\vajban\vajban.log"
-```
+`build.ps1 -Test` runs the diff, bridge, protocol contract, release version and
+WebView origin tests. The Word round trip is `.\build.ps1 -WordTest` (skips with a
+message when Word is unavailable). The end-to-end self test is a Word run with
+`VAJBAN_SMOKE=1`; it opens a new temporary document (never the active one),
+round-trips text through the pane, asserts the result and logs to
+`%APPDATA%\vajban\vajban.log`.
 
 ## License and sources
 

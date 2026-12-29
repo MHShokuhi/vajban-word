@@ -32,7 +32,6 @@ namespace Vajban.WordAddin
     public static class WordDocument
     {
         public static string ToPane(string wordText) { return wordText.Replace('\r', '\n'); }
-        public static string ToWord(string paneText) { return EditPlanner.ToWord(paneText); }
 
         /// <summary>Drops the trailing paragraph / cell marks: they are structure, not text to edit.</summary>
         public static string TrimEndMarks(string t)
@@ -526,7 +525,6 @@ namespace Vajban.WordAddin
             finally { Release(r); }
         }
 
-
         // Word positions include characters with no text counterpart: field
         // codes, field end markers and content-control tags. Collect them as
         // zero-text spans, then synchronize the text with Word positions in one
@@ -699,7 +697,6 @@ namespace Vajban.WordAddin
             return true;
         }
 
-
         // Text positions of embedded objects (inline pictures, OLE objects) in
         // the mapped content. Range.Start is a Word position; positions outside
         // the editable text are ignored.
@@ -721,9 +718,6 @@ namespace Vajban.WordAddin
             catch { }
             return anchors;
         }
-
-
-
 
 
         static void DisableOption(Word.Options options, Func<Word.Options, bool> get, Action<Word.Options, bool> set,

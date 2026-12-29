@@ -157,7 +157,6 @@ if (-not $SkipWeb) {
     # from here on an exception must never leave the sources patched
     [IO.File]::WriteAllText($appBackup, $originalApp, $utf8)
     try {
-    $normalizedApp = $originalApp.Replace("`r`n", "`n")
     $anchor = @(
         '// a pointer over a marked word says it can be clicked',
         'box.addEventListener("mousemove", (ev) => {',
@@ -184,19 +183,7 @@ if (-not $SkipWeb) {
         '    box.style.cursor = spanAtCursor(ev.clientX, ev.clientY) >= 0 ? "pointer" : "";',
         '});'
     ) -join "`n"
-    if ($normalizedApp.Contains($anchor)) {
-        $patched = $normalizedApp.Replace($anchor, $replacement)
-        if ($originalApp.Contains("`r`n")) { $patched = $patched.Replace("`n", "`r`n") }
-        [IO.File]::WriteAllText($appBackup, $originalApp, $utf8)
-        [IO.File]::WriteAllText($appTs, $patched, $utf8)
-        Write-Host 'patched: hover hit test'
-    } else {
-        # an unpatched build is silently slow in the pane: fail CI loudly instead
-        if ($env:VAJBAN_STRICT_PATCH -eq '1' -or $env:GITHUB_ACTIONS -eq 'true') {
-            throw 'hover patch anchor not found in vajban-src app.ts (upstream changed); update the patch anchor in build.ps1 or upstream the fix'
-        }
-        Write-Warning 'hover patch anchor not found (upstream changed); building unpatched'
-    }
+    Set-AppPatch $anchor $replacement 'hover hit test'
 
     # Word pane: a text pulled from Word is a load, not typing, so the page must
     # not run its automatic fixes over it. Patching keeps vajban-src syncable;
@@ -687,95 +674,47 @@ function Test-ProtocolContract {
 }
 
 # ---- tests -----------------------------------------------------------------
+function Invoke-CSharpTest([string]$name, [string]$testFile, [string[]]$sources, [string[]]$refs = @()) {
+    Write-Host "testing $name ..."
+    $testExe = Join-Path $env:TEMP "Vajban$name.exe"
+    $cscTestArgs = @('/nologo', "/out:$testExe") +
+        @($refs | ForEach-Object { "/r:$_" }) +
+        @((Join-Path $here "tests\$testFile"), (Join-Path $here 'tests\TestAssert.cs')) +
+        @($sources | ForEach-Object { Join-Path $srcDir $_ })
+    & $csc @cscTestArgs
+    if ($LASTEXITCODE -ne 0) { throw "the $name test did not compile" }
+    & $testExe
+    if ($LASTEXITCODE -ne 0) { throw "the $name test failed" }
+}
+
 if ($Test) {
     Write-Host 'testing the pane <-> bridge protocol contract ...'
     Test-ProtocolContract
 
-    Write-Host 'testing the diff engine ...'
-    & $csc /nologo /out:"$env:TEMP\VajbanDiffTest.exe" (Join-Path $here 'tests\DiffTest.cs') (Join-Path $srcDir 'Diff.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the diff test did not compile' }
-    & "$env:TEMP\VajbanDiffTest.exe"
-    if ($LASTEXITCODE -ne 0) { throw 'the diff test failed' }
+    Invoke-CSharpTest 'diff engine' 'DiffTest.cs' @('Diff.cs')
+    Invoke-CSharpTest 'edit planner' 'EditPlannerTest.cs' @('EditPlanner.cs', 'Diff.cs')
+    Invoke-CSharpTest 'JSON helpers' 'JsonTest.cs' @('Json.cs') @((Join-Path $framework 'System.Web.Extensions.dll'))
+    Invoke-CSharpTest 'settings file' 'SettingsTest.cs' @('Settings.cs', 'Paths.cs', 'Log.cs')
+    Invoke-CSharpTest 'installed version' 'InstalledVersionTest.cs' @('InstalledVersion.cs', 'Paths.cs')
 
-    Write-Host 'testing the edit planner ...'
-    $plannerTest = Join-Path $env:TEMP 'VajbanEditPlannerTest.exe'
-    & $csc /nologo /out:$plannerTest `
-        (Join-Path $here 'tests\EditPlannerTest.cs') `
-        (Join-Path $srcDir 'EditPlanner.cs') `
-        (Join-Path $srcDir 'Diff.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the edit planner test did not compile' }
-    & $plannerTest
-    if ($LASTEXITCODE -ne 0) { throw 'the edit planner test failed' }
-
-    Write-Host 'testing the JSON helpers ...'
-    $jsonTest = Join-Path $env:TEMP 'VajbanJsonTest.exe'
-    & $csc /nologo /out:$jsonTest /r:"$(Join-Path $framework 'System.Web.Extensions.dll')" `
-        (Join-Path $here 'tests\JsonTest.cs') `
-        (Join-Path $srcDir 'Json.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the JSON test did not compile' }
-    & $jsonTest
-    if ($LASTEXITCODE -ne 0) { throw 'the JSON test failed' }
-
-    Write-Host 'testing the settings file ...'
-    $settingsTest = Join-Path $env:TEMP 'VajbanSettingsTest.exe'
-    & $csc /nologo /out:$settingsTest `
-        (Join-Path $here 'tests\SettingsTest.cs') `
-        (Join-Path $srcDir 'Settings.cs') `
-        (Join-Path $srcDir 'Paths.cs') `
-        (Join-Path $srcDir 'Log.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the settings test did not compile' }
-    & $settingsTest
-    if ($LASTEXITCODE -ne 0) { throw 'the settings test failed' }
-
-    Write-Host 'testing the installed version ...'
-    $installedVersionTest = Join-Path $env:TEMP 'VajbanInstalledVersionTest.exe'
-    & $csc /nologo /out:$installedVersionTest `
-        (Join-Path $here 'tests\InstalledVersionTest.cs') `
-        (Join-Path $srcDir 'InstalledVersion.cs') `
-        (Join-Path $srcDir 'Paths.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the installed version test did not compile' }
-    & $installedVersionTest
-    if ($LASTEXITCODE -ne 0) { throw 'the installed version test failed' }
-
-    Write-Host 'testing the Word bridge ...'
-    if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
-        node (Join-Path $here 'tests\bridge-test.cjs') $RepoRoot
-        if ($LASTEXITCODE -ne 0) { throw 'the bridge test failed' }
-    }
-    else {
-        # a skip is only acceptable on a developer machine: CI must run the test
-        if ($env:GITHUB_ACTIONS -eq 'true') { throw 'the bridge test cannot run: vajban-src\node_modules\jsdom is missing (run npm ci in vajban-src)' }
-        Write-Warning 'skipping the bridge test: vajban-src\node_modules is missing (run npm ci there)'
+    foreach ($t in @(
+        @{ Label = 'bridge'; File = 'bridge-test.cjs' },
+        @{ Label = 'import (no auto-fix on a pull)'; File = 'import-test.cjs' }
+    )) {
+        Write-Host "testing the Word $($t.Label) ..."
+        if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
+            node (Join-Path $here "tests\$($t.File)") $RepoRoot
+            if ($LASTEXITCODE -ne 0) { throw "the $($t.Label) test failed" }
+        }
+        else {
+            # a skip is only acceptable on a developer machine: CI must run the test
+            if ($env:GITHUB_ACTIONS -eq 'true') { throw "the $($t.Label) test cannot run: vajban-src\node_modules\jsdom is missing (run npm ci in vajban-src)" }
+            Write-Warning "skipping the Word $($t.Label) test: vajban-src\node_modules is missing (run npm ci there)"
+        }
     }
 
-    Write-Host 'testing the Word import (no auto-fix on a pull) ...'
-    if (Test-Path (Join-Path $RepoRoot 'node_modules\jsdom')) {
-        node (Join-Path $here 'tests\import-test.cjs') $RepoRoot
-        if ($LASTEXITCODE -ne 0) { throw 'the import test failed' }
-    }
-    else {
-        if ($env:GITHUB_ACTIONS -eq 'true') { throw 'the import test cannot run: vajban-src\node_modules\jsdom is missing (run npm ci in vajban-src)' }
-        Write-Warning 'skipping the import test: vajban-src\node_modules is missing (run npm ci there)'
-    }
-
-    Write-Host 'testing the release version comparison ...'
-    $releaseTest = Join-Path $env:TEMP 'VajbanReleaseTest.exe'
-    & $csc /nologo /out:$releaseTest /r:"$(Join-Path $framework 'System.Web.Extensions.dll')" `
-        (Join-Path $here 'tests\ReleaseTest.cs') `
-        (Join-Path $srcDir 'ReleaseChecker.cs') `
-        (Join-Path $srcDir 'Json.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the release test did not compile' }
-    & $releaseTest
-    if ($LASTEXITCODE -ne 0) { throw 'the release test failed' }
-
-    Write-Host 'testing the WebView origin rules ...'
-    $originTest = Join-Path $env:TEMP 'VajbanWebOriginTest.exe'
-    & $csc /nologo /out:$originTest `
-        (Join-Path $here 'tests\WebOriginTest.cs') `
-        (Join-Path $srcDir 'WebOrigin.cs')
-    if ($LASTEXITCODE -ne 0) { throw 'the WebView origin test did not compile' }
-    & $originTest
-    if ($LASTEXITCODE -ne 0) { throw 'the WebView origin test failed' }
+    Invoke-CSharpTest 'release version' 'ReleaseTest.cs' @('ReleaseChecker.cs', 'Json.cs') @((Join-Path $framework 'System.Web.Extensions.dll'))
+    Invoke-CSharpTest 'WebView origin' 'WebOriginTest.cs' @('WebOrigin.cs')
 
     # the CSP hashes are computed from the HTML the browser sees: the browser
     # normalizes CRLF to LF, so a CRLF checkout must produce the same hashes
@@ -829,7 +768,8 @@ if ($WordTest) {
             "/r:$outDll" `
             "/r:$(Resolve-Pia 'Microsoft.Office.Interop.Word.dll' 'Microsoft.Office.Interop.Word')" `
             "/r:$(Resolve-Pia 'office.dll' 'office')" `
-            (Join-Path $here 'tests\WordRoundTripTest.cs')
+            (Join-Path $here 'tests\WordRoundTripTest.cs') `
+            (Join-Path $here 'tests\TestAssert.cs')
         if ($LASTEXITCODE -ne 0) { throw 'the Word round-trip test did not compile' }
         & $wordTestExe
         if ($LASTEXITCODE -ne 0) { throw 'the Word round-trip test failed' }

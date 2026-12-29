@@ -23,6 +23,10 @@ namespace Vajban.WordAddin
 
         public static Connect Current;
 
+        const string NoDocumentMessage = "اول یک سند ورد باز کنید.";
+        const string PaneNotReadyMessage = "پنل واج‌بان آماده نیست؛ دوباره تلاش کنید.";
+        const string DisabledMessage = "افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.";
+
         internal Word.Application App;
         internal Settings Settings;
         internal ICTPFactory CtpFactory;
@@ -177,9 +181,9 @@ namespace Vajban.WordAddin
             if (Settings == null || !Settings.Enabled) return;
             try
             {
-                if (App == null) { Info("اول یک سند ورد باز کنید."); return; }
+                if (App == null) { Info(NoDocumentMessage); return; }
                 Word.Window window = App.ActiveWindow;
-                if (window == null) { Info("اول یک سند ورد باز کنید."); return; }
+                if (window == null) { Info(NoDocumentMessage); return; }
                 PruneClosedWindows();
                 _paneRegistry.Show(window.Hwnd, () => CreatePane(window));
             }
@@ -264,7 +268,7 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             ShowPane();
             TaskPaneControl origin = ActiveControl();
-            if (origin == null) { Info("پنل واج‌بان آماده نیست؛ دوباره تلاش کنید."); return; }
+            if (origin == null) { Info(PaneNotReadyMessage); return; }
 
             string error = null;
             Snapshot snap = null;
@@ -307,7 +311,7 @@ namespace Vajban.WordAddin
             }
             if (!Settings.Enabled)
             {
-                SendApplied(origin, id, false, "افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
+                SendApplied(origin, id, false, DisabledMessage);
                 return;
             }
             Snapshot snap;
@@ -345,7 +349,7 @@ namespace Vajban.WordAddin
             if (!EnsureEnabled()) return;
             ShowPane();
             TaskPaneControl origin = ActiveControl();
-            if (origin == null) { Info("پنل واج‌بان آماده نیست؛ دوباره تلاش کنید."); return; }
+            if (origin == null) { Info(PaneNotReadyMessage); return; }
             origin.Send(Json.Msg("request-apply"));
         }
 
@@ -536,7 +540,7 @@ namespace Vajban.WordAddin
         bool EnsureEnabled()
         {
             if (Settings != null && Settings.Enabled) return true;
-            Info("افزونه غیرفعال است؛ از دکمهٔ «فعال» در نوار واج‌بان در ورد روشنش کنید.");
+            Info(DisabledMessage);
             return false;
         }
     }

@@ -1,16 +1,8 @@
 using System;
 using Vajban.WordAddin;
 
-static class WebOriginTest
+class WebOriginTest : TestAssert
 {
-    static int fails;
-
-    static void Check(bool cond, string what)
-    {
-        if (cond) Console.WriteLine("ok: " + what);
-        else { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
     static void Main()
     {
         Check(WebOrigin.IsLocal("https://vajban.local/index.html"), "local page is local");
@@ -37,7 +29,6 @@ static class WebOriginTest
         Check(!WebOrigin.IsExternalWeb(""), "empty source is not external");
         Check(!WebOrigin.IsExternalWeb(null), "null source is not external");
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

@@ -221,10 +221,10 @@ function RegClsid($classesRoot, $clsid, $progId, $className) {
 }
 
 Write-Host 'registering ...'
-$addinClsid = Get-VajbanClsid Addin
-$ctrlClsid = Get-VajbanClsid TaskPane
-$addinProgId = Get-VajbanProgId Addin
-$ctrlProgId = Get-VajbanProgId TaskPane
+$addinClsid = Get-VajbanId Addin Clsid
+$ctrlClsid = Get-VajbanId TaskPane Clsid
+$addinProgId = Get-VajbanId Addin ProgId
+$ctrlProgId = Get-VajbanId TaskPane ProgId
 foreach ($classesRoot in 'HKCU:\Software\Classes', 'HKCU:\Software\Classes\Wow6432Node') {
     RegClsid $classesRoot $addinClsid $addinProgId 'Vajban.WordAddin.Connect'
     RegClsid $classesRoot $ctrlClsid $ctrlProgId 'Vajban.WordAddin.TaskPaneControl'

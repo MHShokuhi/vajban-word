@@ -2,16 +2,8 @@ using System;
 using Vajban.WordAddin;
 using Word = Microsoft.Office.Interop.Word;
 
-static class WordRoundTripTest
+class WordRoundTripTest : TestAssert
 {
-    static int fails;
-
-    static void Check(bool cond, string what)
-    {
-        if (!cond) { fails++; Console.WriteLine("FAIL: " + what); }
-        else Console.WriteLine("ok: " + what);
-    }
-
     // The placeholder character Word puts in Range.Text for an inline picture
     // (Word 365 uses '/'; older versions use the object replacement char).
     static int AnchorIndex(string paneText)
@@ -439,7 +431,6 @@ static class WordRoundTripTest
             try { if (doc != null) doc.Close(0); } catch { }
             try { app.Quit(); } catch { }
         }
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

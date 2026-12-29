@@ -5,19 +5,8 @@
 // typing, not by a card, and not by «درست‌کن» (apply-all).
 const fs = require("fs");
 const path = require("path");
-const { createRequire } = require("module");
 
-// jsdom comes from the vajban-src workspace, wherever the repository is checked out
-const repoRoot = process.argv[2] || path.resolve(__dirname, "../../vajban-src");
-function loadJsdom() {
-    let lastErr;
-    for (const dir of [repoRoot, path.join(repoRoot, "vajban-src"), path.resolve(__dirname, "../../vajban-src")]) {
-        try { return createRequire(path.resolve(dir, "package.json"))("jsdom"); }
-        catch (e) { if (e.code !== "MODULE_NOT_FOUND") throw e; lastErr = e; }
-    }
-    throw lastErr;
-}
-const { JSDOM } = loadJsdom();
+const { JSDOM, assert } = require("./test-util.cjs");
 
 const uiDir = path.join(__dirname, "../ui");
 const html = fs.readFileSync(path.join(uiDir, "index.html"), "utf8");
@@ -41,10 +30,6 @@ if (!w.matchMedia) {
 w.eval(appSource);
 w.eval(bridgeSource);
 
-function assert(cond, what) {
-    if (!cond) { console.error("FAIL: " + what); process.exitCode = 1; }
-    else console.log("ok: " + what);
-}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const send = (msg) => listener({ data: msg });
 

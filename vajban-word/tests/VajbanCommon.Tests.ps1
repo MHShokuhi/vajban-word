@@ -18,31 +18,25 @@ function global:AssertThrows([scriptblock]$block, [string]$what = 'call') {
     if (-not $threw) { throw "$what - expected an exception, none was thrown" }
 }
 
-Describe 'Get-VajbanClsid' {
+Describe 'Get-VajbanId' {
     BeforeAll {
         $addinClsid = '{7B0E2A1C-5D3F-4C8A-9E2B-1F4A6C8D0E31}'
         $taskPaneClsid = '{9A4D3F27-8B1E-4E6D-8C5A-2D7F0B3E6C92}'
     }
     It 'returns the add-in CLSID by default' {
-        AssertEqual (Get-VajbanClsid) $addinClsid 'default CLSID'
+        AssertEqual (Get-VajbanId) $addinClsid 'default CLSID'
     }
     It 'returns the task pane CLSID' {
-        AssertEqual (Get-VajbanClsid -Component TaskPane) $taskPaneClsid 'task pane CLSID'
+        AssertEqual (Get-VajbanId -Component TaskPane) $taskPaneClsid 'task pane CLSID'
     }
-    It 'rejects an unknown component' {
-        AssertThrows { Get-VajbanClsid -Component Nope } 'unknown component'
-    }
-}
-
-Describe 'Get-VajbanProgId' {
-    It 'returns the add-in ProgID by default' {
-        AssertEqual (Get-VajbanProgId) 'Vajban.WordAddin' 'default ProgID'
+    It 'returns the add-in ProgID' {
+        AssertEqual (Get-VajbanId -Kind ProgId) 'Vajban.WordAddin' 'default ProgID'
     }
     It 'returns the task pane ProgID' {
-        AssertEqual (Get-VajbanProgId -Component TaskPane) 'Vajban.TaskPaneControl' 'task pane ProgID'
+        AssertEqual (Get-VajbanId -Component TaskPane -Kind ProgId) 'Vajban.TaskPaneControl' 'task pane ProgID'
     }
     It 'rejects an unknown component' {
-        AssertThrows { Get-VajbanProgId -Component Nope } 'unknown component'
+        AssertThrows { Get-VajbanId -Component Nope } 'unknown component'
     }
 }
 

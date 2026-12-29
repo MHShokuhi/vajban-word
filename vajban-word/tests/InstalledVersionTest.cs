@@ -4,20 +4,8 @@ using Vajban.WordAddin;
 
 // InstalledVersion reads version.ini next to the executable: the test runs in
 // the temp folder and writes its own fixture there.
-static class InstalledVersionTest
+class InstalledVersionTest : TestAssert
 {
-    static int fails = 0;
-
-    static void True(bool cond, string what)
-    {
-        if (!cond) { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
-    static void Eq(string expected, string actual, string what)
-    {
-        if (expected != actual) { fails++; Console.WriteLine("FAIL: " + what + " (expected \"" + expected + "\", got \"" + actual + "\")"); }
-    }
-
     static void WriteVersion(string text)
     {
         File.WriteAllText(Paths.VersionFile, text);
@@ -60,7 +48,6 @@ static class InstalledVersionTest
             if (File.Exists(file)) File.Delete(file);
         }
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }

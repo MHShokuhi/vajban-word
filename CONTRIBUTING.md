@@ -22,25 +22,9 @@ Send engine, rule or web-page changes to the upstream fork instead:
 
 ## Setup
 
-Requirements: Windows with Microsoft Word, .NET Framework 4.8, Node.js/npm.
-Building with Office installed finds the Office PIAs in the GAC; without Office,
-run `.\scripts\get-pias.ps1` and set `VAJBAN_PIA_DIR` as it prints.
-
-```powershell
-.\vajban-word\build.ps1 -Test     # web UI + C# add-in + tests
-.\vajban-word\install.ps1        # register for the current user
-.\vajban-word\uninstall.ps1      # remove it
-```
-
-Other useful commands:
-
-- `npm test -w packages/web` in `vajban-src` - the upstream page suite.
-- `vajban-word\tests\WordRoundTripTest.cs` - live Word round trip (needs Word).
-- `VAJBAN_SMOKE=1` Word run - end-to-end pane + bridge smoke test, logged to
-  `%APPDATA%\vajban\vajban.log`.
-
-See [README.md](README.md) and [vajban-word/README.md](vajban-word/README.md) for
-the full details.
+Requirements are in [README.md](README.md); the commands to build, install and
+test are in [Development](README.md#development) and
+[vajban-word/README.md](vajban-word/README.md).
 
 ## Making a change
 

@@ -3,20 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using Vajban.WordAddin;
 
-static class JsonTest
+class JsonTest : TestAssert
 {
-    static int fails = 0;
-
-    static void True(bool cond, string what)
-    {
-        if (!cond) { fails++; Console.WriteLine("FAIL: " + what); }
-    }
-
-    static void Eq(string expected, string actual, string what)
-    {
-        if (expected != actual) { fails++; Console.WriteLine("FAIL: " + what + " (expected \"" + expected + "\", got \"" + actual + "\")"); }
-    }
-
     static void Main()
     {
         var original = CultureInfo.CurrentCulture;
@@ -103,7 +91,6 @@ static class JsonTest
         Eq("state", Json.Str(m, "type"), "Msg: carries the type");
         True(m.Count == 1, "Msg: only the type by default");
 
-        Console.WriteLine(fails == 0 ? "ALL OK" : fails + " FAILURES");
-        Environment.ExitCode = fails == 0 ? 0 : 1;
+        Finish();
     }
 }
