@@ -418,6 +418,16 @@ static class WordRoundTripTest
             doc.Sections[1].Headers[Word.WdHeaderFooterIndex.wdHeaderFooterPrimary].Range.Text = "سرصفحه\r";
             snap = WordDocument.ReadDocument(app, out error);
             Check(snap != null && snap.HasExcludedStories, "header detected as excluded story");
+
+            // an RTL bracket pair (Word stores it as ]متن[ in logical order) must
+            // survive a pull and a write-back byte for byte
+            string bracketed = "او همچنین ]در نامه‌ای به سال 1954[ گفته بود\r";
+            doc.Content.Text = bracketed;
+            snap = WordDocument.ReadDocument(app, out error);
+            Check(snap != null && snap.PaneText == bracketed.TrimEnd('\r'), "reversed bracket pair pulled unchanged, got: " + (snap == null ? "null" : snap.PaneText));
+            outcome = WordDocument.Apply(app, snap, snap.PaneText.Replace("1954", "۱۹۵۴"), false);
+            Check(outcome.Ok, "apply around a reversed bracket pair: " + outcome.Message);
+            Check(doc.Content.Text.TrimEnd('\r') == "او همچنین ]در نامه‌ای به سال ۱۹۵۴[ گفته بود", "reversed bracket pair kept on apply, got: " + doc.Content.Text.Replace("\r", "|"));
         }
         catch (Exception ex)
         {

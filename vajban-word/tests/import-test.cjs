@@ -1,7 +1,8 @@
 // Runs the real Word pane (the built ui/app.js and ui/bridge.js) against a fake
 // chrome.webview: a pull from Word is a load, not typing, so it must never trigger
 // the page's automatic fixes (they would be written back to Word), and an RTL
-// bracket pair stored as ]متن[ must not be re-spaced by the punctuation rule.
+// bracket pair stored as ]متن[ must never be touched - not on the pull, not while
+// typing, not by a card, and not by «درست‌کن» (apply-all).
 const fs = require("fs");
 const path = require("path");
 const { createRequire } = require("module");
@@ -72,6 +73,32 @@ const send = (msg) => listener({ data: msg });
     textEl.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: "سلام دنيا" }));
     await sleep(900);
     assert(textEl.textContent === "سلام دنیا", "typing in the pane still auto-fixes");
+
+    // an RTL bracket pair survives every path, not only the pull: ordinary typing
+    // (with auto-fix on and off) and «درست‌کن» (apply-all) must leave it as stored
+    textEl.textContent = sentence;
+    textEl.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: sentence }));
+    await sleep(900);
+    assert(textEl.textContent === sentence, "typing in the pane does not re-space a reversed RTL bracket pair");
+
+    const auto = doc.getElementById("auto-fix");
+    const wasAuto = auto.checked;
+    auto.checked = false;
+    auto.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await sleep(900);
+    doc.getElementById("apply-all").click();
+    await sleep(900);
+    assert(textEl.textContent === sentence, "«درست‌کن» does not re-space a reversed RTL bracket pair");
+    assert(doc.getElementById("apply-all").disabled === true, "a reversed RTL bracket pair raises no certain error");
+    auto.checked = wasAuto;
+    auto.dispatchEvent(new w.Event("change", { bubbles: true }));
+    await sleep(900);
+
+    // a bracket pair in logical order still gets the normal fixes
+    textEl.textContent = "سلام ( دنيا ) خوب است";
+    textEl.dispatchEvent(new w.InputEvent("input", { bubbles: true, inputType: "insertText", data: "سلام ( دنيا ) خوب است" }));
+    await sleep(900);
+    assert(textEl.textContent === "سلام (دنیا) خوب است", "ordered brackets keep their normal fixes");
 
     w.close();
     console.log(process.exitCode ? "FAILURES" : "ALL OK");

@@ -106,7 +106,7 @@ if (-not $SkipWeb) {
 
     # Word pane: the page's hover hit test walks every marked span on every mousemove.
     # Several small source patches follow (hover test, Word's text load, RTL bracket
-    # fix). They are applied to the vajban-src sources and the file is restored
+    # guard). They are applied to the vajban-src sources and the file is restored
     # afterwards: the sources are never left patched, not even on an exception.
     $appTs = Join-Path $RepoRoot 'packages\web\src\app.ts'
     $appBackup = Join-Path $buildDir 'app.ts.orig'
@@ -199,9 +199,8 @@ if (-not $SkipWeb) {
     }
 
     # Word pane: a text pulled from Word is a load, not typing, so the page must
-    # not run its automatic fixes over it; and a bracket-spacing fix is skipped
-    # when the bracket has no pair in logical order (RTL stores «]متن[», the
-    # display mirrors it). Patching keeps vajban-src syncable; restored below.
+    # not run its automatic fixes over it. Patching keeps vajban-src syncable;
+    # restored below.
     $typeAnchor = '    const type = (ev as InputEvent).inputType ?? "";'
     $typeReplacement = @(
         '    const external = (ev as InputEvent & { vjbExternal?: boolean }).vjbExternal === true;',
@@ -211,42 +210,49 @@ if (-not $SkipWeb) {
     $autoAnchor = '        pendingAuto = pasted || pendingAuto === "all" ? "all" : "typing";'
     $autoReplacement = '        pendingAuto = external ? "none" : pasted || pendingAuto === "all" ? "all" : "typing";'
     Set-AppPatch $autoAnchor $autoReplacement 'no auto-fix on external Word load'
-    $pickAnchor = @(
-        '/** The automatic fixes to make now: not declined, not at the caret, not overlapping; right to left. */',
-        'function pickAuto(msgs: Msg[], text: string, guard: [number, number] | null): Msg[] {'
-    ) -join "`n"
-    $pickReplacement = @(
+    # Word stores an RTL bracket pair in logical order as «]متن[» (the display
+    # mirrors it). The punctuation rule reads that as a lone close then a lone
+    # open and wants to move the spaces outside, turning «او همچنین ]در ... سال
+    # 1954[ گفته بود» into «او همچنین] در ... [گفته بود». Hide its reports for
+    # such reversed pairs.
+    $lintAnchor = 'function lint(text: string, autoOnly = false): Promise<Msg[]> {'
+    $lintReplacement = @(
         '/**',
-        ' * A bracket-spacing fix on a bracket with no pair in logical order: RTL text can store',
-        ' * «]متن[» (the display mirrors it), and moving the space then puts it on the wrong side.',
+        ' * A punctuation report on a reversed bracket pair: RTL text can store «]متن[»',
+        ' * (the display mirrors it), so the rule reads a lone close then a lone open and',
+        ' * moving a space puts it on the wrong side. A bracket is part of a reversed',
+        ' * pair when it pairs up in the opposite direction and not in the normal one; a',
+        ' * bracket that pairs normally, or has no partner of its type, keeps its report.',
         ' */',
         'function reversedBracket(m: Msg, text: string): boolean {',
-        '    if (m.ruleId !== "punctuation" || !m.fix || !/^داخل پرانتز و گیومه/.test(m.message)) return false;',
-        '    const [s, e] = m.fix.range;',
-        '    const at = text.slice(s, e).search(/[[\](){}]/);',
+        '    if (m.ruleId !== "punctuation") return false;',
+        '    if (!/^(?:[\u2062-\u2064]*)(?:داخل پرانتز و گیومه|«[()[\]{}]» (?:باز شده و بسته نشده است|بسته شده ولی باز نشده است))/.test(m.message)) return false;',
+        '    const r = m.range;',
+        '    const at = text.slice(r[0], r[1]).search(/[[\](){}]/);',
         '    if (at < 0) return false;',
-        '    const i = s + at;',
-        '    const open = "([{";',
-        '    const close = ")]}";',
-        '    const stack: number[] = [];',
-        '    for (let k = 0; k < text.length; k++) {',
-        '        const c = text[k];',
-        '        if (open.indexOf(c) >= 0) { stack.push(k); continue; }',
-        '        if (close.indexOf(c) < 0) continue;',
-        '        const o = stack.pop();',
-        '        if (o === undefined) continue;',
-        '        if (open.indexOf(text[o]) !== close.indexOf(c)) continue;',
-        '        if (k === i || o === i) return false;',
-        '    }',
-        '    return true;',
+        '    const i = r[0] + at;',
+        '    const pair: Record<string, string> = { "(": ")", ")": "(", "[": "]", "]": "[", "{": "}", "}": "{" };',
+        '    const paired = (flipped: boolean): boolean => {',
+        '        const stack: number[] = [];',
+        '        for (let k = 0; k < text.length; k++) {',
+        '            const c = text[k];',
+        '            if (!pair[c]) continue;',
+        '            if ((flipped ? ")]}" : "([{").includes(c)) { stack.push(k); continue; }',
+        '            const o = stack.pop();',
+        '            if (o !== undefined && pair[text[o]] === c && (o === i || k === i)) return true;',
+        '        }',
+        '        return false;',
+        '    };',
+        '    return !paired(false) && paired(true);',
         '}',
-        '/** The automatic fixes to make now: not declined, not at the caret, not overlapping; right to left. */',
-        'function pickAuto(msgs: Msg[], text: string, guard: [number, number] | null): Msg[] {'
+        'function lint(text: string, autoOnly = false): Promise<Msg[]> {'
     ) -join "`n"
-    Set-AppPatch $pickAnchor $pickReplacement 'reversed RTL bracket fix'
-    $filterAnchor = '        .filter((m) => isAuto(m, text) && !(guard && touches(m.fix!.range, guard)) && !declined.has(autoKey(m, text)))'
-    $filterReplacement = '        .filter((m) => isAuto(m, text) && !reversedBracket(m, text) && !(guard && touches(m.fix!.range, guard)) && !declined.has(autoKey(m, text)))'
-    Set-AppPatch $filterAnchor $filterReplacement 'skip reversed RTL bracket auto-fix'
+    Set-AppPatch $lintAnchor $lintReplacement 'reversed RTL bracket guard'
+    $lintBodyAnchor = '    return lintText(kernel, text, settings(), false, autoOnly);'
+    $lintBodyReplacement = @(
+        '    return lintText(kernel, text, settings(), false, autoOnly).then((msgs) => msgs.filter((m) => !reversedBracket(m, text)));'
+    ) -join "`n"
+    Set-AppPatch $lintBodyAnchor $lintBodyReplacement 'hide reversed RTL bracket reports'
 
         Write-Host 'building the web UI ...'
         Push-Location $RepoRoot

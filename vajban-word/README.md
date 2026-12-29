@@ -35,9 +35,11 @@ Start Word: a «واج‌بان» tab appears in the ribbon. To remove:
 powershell -ExecutionPolicy Bypass -File .\uninstall.ps1   # -KeepSettings to keep settings/log
 ```
 
-`build.ps1` applies five targeted patches to the web sources while bundling
-(hover hit-test throttling, external-load handling, no auto-fix on external
-load, and two RTL bracket guards) and restores every patched file afterwards.
+`build.ps1` applies targeted patches to the web sources while bundling (hover
+hit-test throttling, external-load handling, no auto-fix on external load, and
+the RTL bracket guard: a `reversedBracket` filter in `lint()` that hides
+punctuation reports about reversed bracket pairs) and restores every patched
+file afterwards.
 In CI a patch whose anchor is missing fails the build; locally it is skipped
 with a warning and the build continues unpatched.
 
@@ -109,6 +111,11 @@ Digits may *look* Persian in Word (۱۹۵۴) while the text is Latin (1954): Wor
 own numeral display setting (File → Options → Advanced → Show document content →
 Numeral) changes the glyphs on screen only. The add-in never converts Latin
 digits on import; the underlying text stays `1954`.
+
+Word stores a bracket pair inside right-to-left text in visual order, e.g.
+`او همچنین ]در نامه‌ای به سال 1954[ گفته بود` (Word mirrors it on screen). The
+add-in leaves such a reversed pair exactly as stored on import and export; no
+fix, card or «درست‌کن» touches it. Ordered pairs keep their normal fixes.
 
 ## Checking for a new release (manual only)
 
