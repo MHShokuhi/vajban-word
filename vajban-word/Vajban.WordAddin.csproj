@@ -17,6 +17,10 @@
 
   <ItemGroup>
     <Compile Include="src\WordAddin\*.cs" />
+    <!-- Tests are compiled by build.ps1 via csc, not by this project. Include
+         them here so CodeQL's autobuild sees them (it only extracts files in a
+         compilation); OutputType=Library ignores the per-file Main methods. -->
+    <Compile Include="tests\*.cs" />
     <Compile Include=".build\PluginVersion.cs" Condition="Exists('.build\PluginVersion.cs')" />
     <EmbeddedResource Include="src\WordAddin\Ribbon.xml" LogicalName="Vajban.WordAddin.Ribbon.xml" />
   </ItemGroup>
