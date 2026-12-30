@@ -14,13 +14,19 @@ Download the installable package from the
 [latest release](https://github.com/MHShokuhi/vajban-word/releases/latest)
 (`vajban-word.zip`), extract it, then:
 
+Go inside the extracted folder, right click on `install.ps1` file
+and click `Run with PowerShell` to install (make sure Word is closed).
+
+or
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File install.ps1
 ```
 
 Start Word - a «واج‌بان» tab appears in the ribbon. No admin rights are needed.
-To remove, run `uninstall.ps1`. From a checkout, run `.\vajban-word\build.ps1`
-first and then `.\vajban-word\install.ps1`.
+To remove, run `uninstall.ps1`.
+
+You might see this warning, untick as the picture and press Open.
 
 ![Open File - Security Warning](docs/open-file-security-warning.jpg)
 
@@ -64,7 +70,7 @@ in [`vajban-word/README.md`](vajban-word/README.md).
 - **Releases are manual**: the add-in has its own version in `vajban-word/VERSION`,
   separate from the upstream engine version. Bump it, push,
   then run the [Release workflow](.github/workflows/release.yml) from the Actions
-  tab: it builds, tests, packages and publishes `v<version>` with the
+  tab: it builds, tests, packages and publishes as `vajban-word <version>` with the
   installable zip attached.
   The release notes include the zip's SHA-256/SHA-1/MD5 and, when the
   `VT_API_KEY` repository secret is set, a VirusTotal scan result with a link to
